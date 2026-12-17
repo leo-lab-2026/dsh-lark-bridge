@@ -1,19 +1,17 @@
 {
   "name": "dsh-lark-bridge",
-  "version": "0.3.0-beta.0",
-  "description": "DeepSeek Harness plugin: real-time Feishu/Lark notifications when a DSH session pauses for user interaction (permission asks, questions, fatal errors).",
+  "version": "0.6.0-beta.1",
+  "description": "Feishu/Lark bridge for DeepSeek Harness: group chat notifications, continue sessions from Feishu, and archive documents.",
   "license": "MIT",
-  "type": "module",
-  "main": "lib/index.js",
-  "types": "lib/index.d.ts",
   "keywords": [
     "deepseek-harness",
     "dsh",
     "dsh-plugin",
     "lark",
     "feishu",
-    "notification",
-    "cordis"
+    "bridge",
+    "workspace",
+    "notification"
   ],
   "repository": {
     "type": "git",
@@ -23,63 +21,62 @@
   "bugs": {
     "url": "https://github.com/leo-lab-2026/dsh-lark-bridge/issues"
   },
+  "type": "module",
+  "icon": "./icon.svg",
+  "main": "./index.js",
+  "bin": {
+    "dsh-feishu": "./bin/dsh-feishu.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
   "files": [
-    "lib",
-    "scripts",
+    "index.js",
+    "client.js",
+    "config.js",
+    "util.js",
+    "lark.js",
+    "bridge.js",
+    "outbox.js",
+    "migration.js",
+    "panel.js",
+    "notify/",
     "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "bin/",
+    "skills/",
     "README.md",
-    "LICENSE",
     "CHANGELOG.md"
   ],
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/",
-    "access": "public"
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.3.0-rc.3"
   },
-  "packageManager": "pnpm@11.7.0",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.1"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager"
+      ]
     }
-  },
-  "engines": {
-    "node": "^22.19 || >=24"
-  },
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "prepare": "tsc -p tsconfig.build.json",
-    "prepack": "pnpm run build",
-    "prepublishOnly": "pnpm run typecheck && pnpm run test",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@deepseek-ai/schemastery": "3.18.1"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": ">=4.0.1"
-  },
-  "devDependencies": {
-    "@deepseek-ai/cordis": "link:../deepseek-harness/vendor/cordis",
-    "@deepseek-ai/cordis-plugin-timer": "link:../deepseek-harness/vendor/timer",
-    "@deepseek-ai/dsh-agent": "link:../deepseek-harness/packages/core/agent",
-    "@deepseek-ai/dsh-brand": "link:../deepseek-harness/packages/util/brand",
-    "@deepseek-ai/dsh-commands": "link:../deepseek-harness/packages/interaction/commands",
-    "@deepseek-ai/dsh-invariants": "link:../deepseek-harness/packages/runtime-diagnostics/invariants",
-    "@deepseek-ai/dsh-llm": "link:../deepseek-harness/packages/llm/llm",
-    "@deepseek-ai/dsh-llm-retry": "link:../deepseek-harness/packages/llm/llm-retry",
-    "@deepseek-ai/dsh-scope": "link:../deepseek-harness/packages/core/scope",
-    "@deepseek-ai/dsh-session": "link:../deepseek-harness/packages/core/session",
-    "@deepseek-ai/dsh-session-title": "link:../deepseek-harness/packages/session/session-title",
-    "@deepseek-ai/dsh-settings": "link:../deepseek-harness/packages/settings/settings",
-    "@deepseek-ai/dsh-settings-file": "link:../deepseek-harness/packages/settings/settings-file",
-    "@deepseek-ai/dsh-system-prompt": "link:../deepseek-harness/packages/core/system-prompt",
-    "@deepseek-ai/dsh-timeout": "link:../deepseek-harness/packages/util/timeout",
-    "@deepseek-ai/dsh-tools": "link:../deepseek-harness/packages/core/tools",
-    "@deepseek-ai/dsh-typert-protocol": "link:../deepseek-harness/packages/typert/protocol",
-    "@deepseek-ai/dsh-user-approval": "link:../deepseek-harness/packages/interaction/user-approval",
-    "@types/node": "^22.20.0",
-    "typescript": "^6.0.3",
-    "vitest": "^4.1.8"
   }
 }

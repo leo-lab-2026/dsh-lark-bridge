@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Feishu bridge",
+    "description": "Continue DSH sessions from a Feishu group, receive discrete notifications for completion, waiting, failures and stalls, and archive generated documents into Feishu Drive."
+  }
+}

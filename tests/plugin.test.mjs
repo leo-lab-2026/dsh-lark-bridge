@@ -1,0 +1,193 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { apply } from '../index.js'
+import { resolveConfigDefaults } from '../config.js'
+import { credentialKeyFor } from '../util.js'
+import { makeTempDir, cleanupDir, createFakeCtx } from './helpers.mjs'
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+class FakeCredentials {
+  constructor() { this.records = new Map(); this.writes = 0 }
+  async describeRecord(key) { return this.records.has(key) ? { configured: true, kind: 'grant', writable: true } : { configured: false, writable: true } }
+  async readRecord(key) { return this.records.get(key) }
+  async modifyRecord(key, mutate) { const next = await mutate(this.records.get(key)); this.records.set(key, next); this.writes++; return next }
+  async deleteRecord(key) { this.records.delete(key) }
+}
+
+class FakeEditor {
+  constructor(config) { this.config = config; this.calls = []; this.reject = false; this.rejectMessage = 'overridden' }
+  async edit(entry, change) {
+    if (this.reject === true) throw new Error(this.rejectMessage)
+    const next = change({ ...this.config })
+    for (const [key, value] of Object.entries(next)) this.config[key] = value
+    this.calls.push(next)
+  }
+}
+
+async function setupPlugin(options = {}) {
+  const root = await makeTempDir()
+  const dataDir = join(root, 'lark-bridge')
+  await mkdir(dataDir, { recursive: true })
+  const config = JSON.parse(JSON.stringify(resolveConfigDefaults()))
+  Object.assign(config, {
+    dataDir,
+    serverLabel: 'lab',
+    botOpenId: 'ou_bot',
+    botName: 'BridgeBot',
+    inboundMode: 'mentions',
+    allowedSenderIds: ['ou_ok'],
+    allowPromptInjection: true,
+    ...(options.config ?? {}),
+  })
+  if (options.mapping !== undefined) await writeFile(join(dataDir, 'workspaces.json'), JSON.stringify(options.mapping, null, 2))
+  const credentials = new FakeCredentials()
+  for (const [key, value] of options.credentials ?? []) credentials.records.set(key, value)
+  const ctx = createFakeCtx()
+  ctx.services.set('credentials', credentials)
+  ctx.credentials = credentials
+  const editor = new FakeEditor(config)
+  if (options.rejectEditor === true) { editor.reject = true }
+  ctx.services.set('configEditor', editor)
+  ctx.configEditor = editor
+  ctx.services.set('agents', { list: () => [], get: () => undefined })
+  ctx.agents = ctx.services.get('agents')
+  ctx.services.set('sessionController', { prompt: async () => ({ ok: true }) })
+  ctx.sessionController = ctx.services.get('sessionController')
+  ctx.services.set('sessionTitle', { get: () => undefined })
+  ctx.sessionTitle = ctx.services.get('sessionTitle')
+  ctx.services.set('workspaceRegistry', { list: () => options.workspaceList ?? [{ id: 'ws-1', path: '/repo/demo', title: 'demo' }] })
+  ctx.workspaceRegistry = ctx.services.get('workspaceRegistry')
+  ctx.services.set('webApp', { getAdvertisedUrl: () => 'http://127.0.0.1:3080' })
+  ctx.webApp = ctx.services.get('webApp')
+  ctx.services.set('webServer', {})
+  ctx.webServer = {}
+  let panelChannel
+  let panelHandler
+  ctx.services.set('connection', { rpc: { handle: (channel, handler) => { panelChannel = channel; panelHandler = handler; return async () => {} } } })
+  ctx.connection = ctx.services.get('connection')
+  let skillProvider
+  ctx.services.set('skills', { registerProvider: factory => { skillProvider = factory({ invalidate() {} }); return () => {} } })
+  ctx.skills = ctx.services.get('skills')
+  let command
+  ctx.services.set('commands', { register: definition => { command = definition; return () => {} } })
+  ctx.commands = ctx.services.get('commands')
+  const result = apply(ctx, config)
+  await sleep(80)
+  return { root, dataDir, config, credentials, ctx, editor, result, panelChannel, panelHandler: () => panelHandler, skillProvider: () => skillProvider, command: () => command }
+}
+
+test('plugin activation: exports, panel channel, skill, command, status and owner-only RPC; dispose releases timers/lock', async () => {
+  const mapping = { version: 1, serverLabel: 'lab', docsRoot: { name: 'DSH-lab', token: 'root' }, workspaces: { 'ws-1': { id: 'ws-1', name: 'demo', path: '/repo/demo', groupName: 'lab-demo', chatId: 'oc_w', docFolderToken: 'folder-1' } } }
+  const p = await setupPlugin({ mapping })
+  const originalFetch = globalThis.fetch
+  const fetchCalls = []
+  globalThis.fetch = async (url, init) => { fetchCalls.push({ url, init }); return { ok: true, status: 200, json: async () => ({ code: 0 }) } }
+  try {
+    assert.equal(p.panelChannel, '/lark-bridge')
+    assert.equal(typeof p.panelHandler(), 'function')
+    const handler = p.panelHandler()
+    const owner = { principal: { kind: 'owner' } }
+    const nonOwner = { principal: { kind: 'viewer' } }
+    const forbidden = await handler('listBindings', {}, new AbortController().signal, nonOwner)
+    assert.equal(forbidden.ok, false)
+    assert.equal(forbidden.error.code, 'lark-bridge/forbidden')
+    const listed = await handler('listBindings', {}, new AbortController().signal, owner)
+    assert.equal(listed.ok, true)
+    assert.equal(listed.value.bindings.length, 1)
+    assert.equal(listed.value.bindings[0].binding.id, 'ws-1')
+    assert.equal(listed.value.bindings[0].credential.configured, false)
+    // set webhook via owner RPC -> credential written at canonical key, response write-only
+    const set = await handler('setWebhook', { binding: { kind: 'workspace', id: 'ws-1' }, url: 'https://open.feishu.cn/open-apis/bot/v2/hook/token-xyz', secret: 'sec-xyz' }, new AbortController().signal, owner)
+    assert.equal(set.ok, true)
+    assert.equal(JSON.stringify(set).includes('token-xyz'), false)
+    assert.equal(p.credentials.records.get(credentialKeyFor('workspace', 'ws-1')).payload.secret, 'sec-xyz')
+    const testResult = await handler('testWebhook', { binding: { kind: 'workspace', id: 'ws-1' } }, new AbortController().signal, owner)
+    assert.equal(testResult.ok, true)
+    assert.equal(testResult.value.ok, true)
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(JSON.stringify(testResult).includes('token-xyz'), false)
+    // skill / command
+    const skill = await p.skillProvider().get()
+    assert.equal(skill.name, 'dsh-lark-bridge')
+    assert.match(skill.content, /webhook/)
+    assert.equal(p.command().name, 'lark-notify')
+    const status = p.result.buildStatus()
+    assert.equal(status.cli.configured, false, 'no cli configured in test')
+    assert.equal(status.migration.present, false)
+    assert.equal(status.bindings.length, 1)
+    assert.equal(JSON.stringify(status).includes('token-xyz'), false)
+    // state file config cache contains no URL/secret
+    const cache = await readFile(join(p.dataDir, 'config.json'), 'utf8')
+    assert.equal(cache.includes('token-xyz'), false)
+    assert.equal(cache.includes('sec-xyz'), false)
+    // dispose releases timers and owner.lock
+    await p.ctx.disposeAll()
+    await sleep(50)
+    assert.equal(await stat(join(p.dataDir, 'pending-ops', 'owner.lock')).then(() => true, () => false), false)
+    const pending = await stat(join(p.dataDir, 'pending-ops', 'requests')).then(() => true, () => false)
+    assert.equal(pending, true)
+  } finally {
+    globalThis.fetch = originalFetch
+    await cleanupDir(p.root)
+  }
+})
+
+test('migration on activation: plaintext migrated to credentials, rejected configEditor write leaves pending + fail-closed security defaults', async () => {
+  const mapping = {
+    version: 1, serverLabel: 'lab', updatedAt: '2026-01-01T00:00:00.000Z', docsRoot: { name: 'DSH-lab', token: 'root' },
+    workspaces: { 'ws-1': { id: 'ws-1', name: 'demo', path: '/repo/demo', groupName: 'lab-demo', chatId: 'oc_w', docFolderToken: 'folder-keep', webhookUrl: 'https://open.feishu.cn/open-apis/bot/v2/hook/old-ws', webhookSecret: 'old-ws-secret', status: 'ready', updatedAt: '2026-01-02T00:00:00.000Z' } },
+  }
+  const p = await setupPlugin({
+    mapping,
+    rejectEditor: true,
+    config: {
+      includeFinalAnswer: true,
+      answerApprovals: true,
+      allowPromptInjection: true,
+      allowedSenderIds: ['ou_ok'],
+      channels: [{ chatId: 'oc_c', name: 'legacy', cwdPrefixes: ['/repo/legacy'], groupName: 'g', workspaceId: 'ws-1', webhookUrl: 'https://open.feishu.cn/open-apis/bot/v2/hook/old-ch', webhookSecret: 'old-ch-secret' }],
+    },
+  })
+  try {
+    // workspaces file: secret removed, fields preserved, canonical key added
+    const migrated = JSON.parse(await readFile(join(p.dataDir, 'workspaces.json'), 'utf8'))
+    assert.equal(migrated.workspaces['ws-1'].webhookUrl, undefined)
+    assert.equal(migrated.workspaces['ws-1'].webhookSecret, undefined)
+    assert.equal(migrated.workspaces['ws-1'].docFolderToken, 'folder-keep')
+    assert.equal(migrated.workspaces['ws-1'].status, 'ready')
+    assert.equal(migrated.docsRoot.token, 'root')
+    assert.equal(migrated.workspaces['ws-1'].webhookCredentialKey, credentialKeyFor('workspace', 'ws-1'))
+    // credentials both written
+    assert.equal(p.credentials.records.get(credentialKeyFor('workspace', 'ws-1')).payload.url.endsWith('/old-ws'), true)
+    assert.equal(p.credentials.records.get(credentialKeyFor('channel', 'oc_c')).payload.secret, 'old-ch-secret')
+    // migration state paused pending (editor rejected) and security fail-closed
+    const state = JSON.parse(await readFile(join(p.dataDir, 'migration.json'), 'utf8'))
+    assert.equal(state.captureMissing, true)
+    assert.equal(state.phase, 'pending')
+    assert.equal(state.keys.workspaces, 'done')
+    assert.equal(['pending', 'manual'].includes(state.keys.includeFinalAnswer), true)
+    assert.equal(['pending', 'manual'].includes(state.keys.answerApprovals), true)
+    // Effective allowPromptInjection already matched the migration target (true), so it is verified done.
+    assert.equal(state.keys.allowPromptInjection, 'done')
+    assert.equal(['pending', 'manual'].includes(state.keys.channels), true)
+    assert.equal(state.channelCredentials.oc_c, credentialKeyFor('channel', 'oc_c'))
+    assert.equal(p.editor.calls.length, 0)
+    const status = p.result.buildStatus()
+    assert.equal(status.securityFailClosed, true)
+    assert.equal(status.migration.phase, 'pending')
+    // Live runtime config must fail closed for the three security keys while pending.
+    assert.equal(p.result.bridge.getConfig ? p.result.bridge.getConfig().includeFinalAnswer : false, false)
+    assert.equal(p.result.bridge.getConfig().answerApprovals, false)
+    assert.equal(p.result.bridge.getConfig().allowPromptInjection, true)
+    // status text contains no webhook URL or secrets
+    const text = p.result.statusText()
+    assert.equal(text.includes('open.feishu.cn'), false)
+    assert.equal(text.includes('old-ws-secret'), false)
+    assert.equal(text.includes('old-ch-secret'), false)
+    await p.ctx.disposeAll()
+    await sleep(30)
+  } finally { await cleanupDir(p.root) }
+})

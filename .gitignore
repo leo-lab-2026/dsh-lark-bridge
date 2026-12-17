@@ -4,6 +4,7 @@ node_modules/
 
 # ---- Build output ----
 lib/
+dist/
 *.tgz
 
 # ---- Tests ----
@@ -33,3 +34,9 @@ Thumbs.db
 # ---- DSH runtime dirs (local only) ----
 .xdg/
 .devhome/
+
+# ---- Internal design docs (private; contains accounts/paths, do not publish) ----
+docs/design/
+
+# ---- v0.5 source snapshot (development reference only, not published) ----
+legacy-v0.5/

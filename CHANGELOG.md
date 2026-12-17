@@ -5,6 +5,29 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.0-beta.1] - 2026-12-17
+
+### Changed
+- Rewritten as a pure-JavaScript, no-build DSH bundle targeting **DSH 0.3.0-rc.3** and Node `^24.22.3 || >=26.13.1` (`engines.dsh: ^0.3.0-rc.3`).
+- `Config` now holds the v0.6 schema: 30 top-level fields (27 non-deprecated + 3 deprecated `channels`/`cards`/`cardRecheckMs`), with a volatile `categories` object of 12 notification categories (11 enabled; `watchdog` deferred to 0.7).
+- Webhook URL/signing secret moved out of `workspaces.json` and `Config.channels[]` into DSH credentials (`lark-bridge` scope, SHA-256-derived binding keys); the settings panel is the only secret entry point and is write-only.
+- Settings UI is a pure-JS client page registered at `plugins.bundle.config` key `dsh-lark-bridge`, backed by the owner-only `/lark-bridge` Connection RPC channel.
+- Safe defaults: `inboundMode: mentions`, empty `allowedSenderIds` fail-closed, `allowPromptInjection: false`, `answerApprovals: false`, `includeFinalAnswer: false`; `cards` is deprecated and ignored.
+- CLI: removed `webhook set`, `route --webhook`, and `workspace set --webhook-url/--webhook-secret`; added outbox-backed `workspace set`/`route`/`init`/`sync`, redacted `--json`, real `doc-smoke`, manual `doc-backfill`, and `migrate-capture`.
+
+### Added
+- Notification engine: permission, question, error, complete, stop:blocked, stop:max-tokens, stop:aborted, stop:interrupted, retry, stall, goodbye, per-category templates/timings, grace/debounce/idle-grace/throttle denoise, `forked` and subagent filtering.
+- Outbox v2.2: immutable CLI requests, generation-fenced claims with atomic exclusive creation, generation-aware terminal writes/cleanup, owner-lock takeover, TTL/attempt limits, replaceable latest-wins, bounded result GC.
+- Migration from v0.5: `install.sh --migrate` capture (bundle/profile/home/overlay), plaintext-to-credentials migration preserving `docFolderToken` and route fields, per-key restart-safe migration state, security fail-closed while pending, residual backup reporting.
+- Document archive helpers and embedded bundled skill provider (no global skill writes).
+- `route --create` provisioning: match/create the private Feishu group (inviting the app bot), ensure the `DSH-<serverLabel>` Drive root and workspace folder chain (nested paths supported), queue the Host binding for synthetic route-created workspaces, and roll back newly created resources on failure (`--keep-partial` skips rollback). Native document creation now runs against a real per-workspace `docFolderToken`. Failed group rollback depends on the user identity carrying `im:chat:delete`, which the current official lark-cli login may lack; the CLI reports any leftover group explicitly.
+- `sync` now performs read-only lark-cli discovery (exact-name group search + Drive root/workspace-folder lookup) for mapped workspaces and queues discovered non-secret fields as one Host-applied `sync` request (`--dry-run` reports only). `doc-smoke` now exercises the real `docs +create` chain against a mapped workspace folder (`--dry-run` previews without creating) and queues its notification through the outbox.
+- New release pipeline docs/workflows: read-only gate + privileged publish job split, PR provenance scoped to `main` with pagination, strict SemVer dist-tags, prerelease-aware GitHub Releases, same-tarball reuse on rerun, relative-path sha256, tarball smoke test and `check-pack` assertions.
+
+### Removed
+- TypeScript/vitest build and old `src/` implementation (v0.3 notifier architecture).
+- CLI polling, user-identity message polling, app-bot fallback/p2p targets, interactive card callbacks, and the `~/.agents/skills` / `~/.local/bin` install-time writes.
+
 ## [0.3.0-beta.0] - 2026-08-17
 
 ### Added
