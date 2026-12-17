@@ -1,101 +1,126 @@
-# Publish on version tags (`v0.1.0`, `v0.1.1-beta.0`, ...): runs the full
-# quality gate, then publishes the prebuilt tarball to npmjs and attaches it
-# to a GitHub Release.
-#
-# Authentication is npm trusted publishing: npmjs trusts THIS repository +
-# workflow through GitHub OIDC (configured with `npm trust github`), so no
-# npm token is stored anywhere. The `--provenance` flag attaches SLSA build
-# provenance to every published version.
-#
-# Dist-tags: prereleases (v*-beta.*/v*-rc.*/v*-pre.*/v*-dev.*) publish under
-# `next`; `latest` only ever carries stable versions.
-# Re-running a tag whose version already exists skips the publish (idempotent)
-# and only refreshes the GitHub Release.
 name: publish
-
 on:
   push:
     tags: ['v*']
-
 permissions:
-  contents: write # GitHub Release creation (gh release create)
-  id-token: write # npm provenance via GitHub OIDC
-
+  contents: read
 jobs:
-  publish:
+  gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      # Pinned to the harness commit this plugin was developed and tested
-      # against (public master HEAD at release time). Bump it together with
-      # the local `../deepseek-harness` checkout when developing against a
-      # newer harness, then re-verify the full gate locally.
       - uses: actions/checkout@v4
         with:
-          repository: deepseek-ai/deepseek-harness
-          ref: 47f943859bef60e4160492346772ded9b24f765a
-          path: deepseek-harness
-
-      - uses: actions/checkout@v4
-        with:
-          path: dsh-lark-bridge
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.7.0
-
-      # Node 24 is required: npm trusted publishing (OIDC) needs npm ≥ 11.5.1,
-      # and only Node 24+ bundles npm 11. Node 22 bundles npm 10, which falls
-      # back to token auth (setup-node's dummy sentinel token) and 404s.
-      # No registry-url here: with no real NODE_AUTH_TOKEN, setup-node writes a
-      # placeholder auth token that defeats the OIDC flow.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: deepseek-harness/pnpm-lock.yaml
-
-      - name: Install and build the harness checkout
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run build
-        working-directory: deepseek-harness
-
-      - name: Install plugin dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: dsh-lark-bridge
-
-      - name: Quality gate (typecheck + tests; prepack builds lib/)
-        run: |
-          pnpm typecheck
-          pnpm test
-        working-directory: dsh-lark-bridge
-
-      - name: Publish to npmjs (OIDC trusted publishing; skips versions already on the registry)
-        working-directory: dsh-lark-bridge
-        run: |
-          version="$(node -p "require('./package.json').version")"
-          if npm view "dsh-lark-bridge@${version}" version >/dev/null 2>&1; then
-            echo "dsh-lark-bridge@${version} is already published — skipping npm publish"
-            exit 0
-          fi
-          # Prereleases (x.y.z-beta.N / x.y.z-rc.N) go under `next`; the
-          # `latest` dist-tag must only ever carry stable versions.
-          case "$GITHUB_REF_NAME" in
-            *-beta.*|*-rc.*|*-pre.*|*-dev.*) tag="--tag next" ;;
-            *) tag="" ;;
-          esac
-          npm publish --registry=https://registry.npmjs.org/ --access public --provenance $tag
-
-      - name: Pack tarball for the release asset
-        run: pnpm pack --pack-destination dist
-        working-directory: dsh-lark-bridge
-
-      - name: Create GitHub release with the tarball asset
+          node-version: 24.22.3
+      - name: Verify tag, package version, main ancestry, and merged PR to main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "dsh-lark-bridge $GITHUB_REF_NAME" \
-            --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)." \
-            dsh-lark-bridge/dist/*.tgz
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_TYPE" = "tag"
+          test "$GITHUB_REF_NAME" = "v$version"
+          head_sha="$(git rev-parse HEAD)"
+          test "$head_sha" = "$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$head_sha" origin/main
+          merged="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$head_sha/pulls" \
+            --jq '[.[][] | select(.merged_at != null and .base.ref == "main")] | length')"
+          test "$merged" -gt 0
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Tests must exist and pass
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap > /tmp/test.log
+          grep -qE '^# tests [1-9]' /tmp/test.log
+      - name: Pack once, assert, and collect metadata
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          npm pack --pack-destination dist
+          tarball="$(ls dist/dsh-lark-bridge-*.tgz)"
+          node scripts/check-pack.mjs "$tarball"
+          mkdir -p release
+          mv "$tarball" release/
+          node -e '
+            const fs = require("node:fs");
+            const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+            const start = lines.findIndex(line => line.trim() === "## [" + p.version + "]" || line.trim().startsWith("## [" + p.version + "] "));
+            if (start < 0) throw new Error("CHANGELOG missing exact heading for " + p.version);
+            let end = lines.findIndex((line, i) => i > start && /^## \[/.test(line.trim()));
+            if (end < 0) end = lines.length;
+            const body = lines.slice(start + 1, end).join("\n").trim();
+            if (!body) throw new Error("CHANGELOG section is empty");
+            const pre = /^[0-9]+\.[0-9]+\.[0-9]+-/.test(p.version);
+            fs.writeFileSync("release/release-meta.json", JSON.stringify({ version: p.version, prerelease: pre, distTag: pre ? "next" : "latest", notes: body }, null, 2));
+            fs.writeFileSync("release/release-notes.md", body + "\n");
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: |
+            release/*.tgz
+            release/release-meta.json
+            release/release-notes.md
+  publish:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Ensure npm >= 11.5.1 (trusted publishing)
+        run: node -e 'const {execFileSync}=require("node:child_process"); const v=execFileSync("npm",["--version"],{encoding:"utf8"}).trim(); const [M,m]=v.split(".").map(Number); if(M<11||(M===11&&m<5)){console.error("npm "+v); process.exit(1)}'
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-bundle
+          path: release
+      - name: Publish same tarball bytes and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./release/release-meta.json').version")"
+          dist_tag="$(node -p "require('./release/release-meta.json').distTag")"
+          pre="$(node -p "require('./release/release-meta.json').prerelease")"
+          local_tgz="$(ls release/dsh-lark-bridge-*.tgz)"
+          test "$(basename "$local_tgz")" = "dsh-lark-bridge-${version}.tgz"
+          mkdir -p assets
+          set +e
+          npm view "dsh-lark-bridge@${version}" version --registry=https://registry.npmjs.org/ >/tmp/npm-view.out 2>/tmp/npm-view.err
+          view_code=$?
+          set -e
+          if [ "$view_code" -eq 0 ] && [ -s /tmp/npm-view.out ]; then
+            echo "version already published — reusing registry tarball bytes for Release asset"
+            npm pack "dsh-lark-bridge@${version}" --registry=https://registry.npmjs.org/ --pack-destination assets
+            tgz="$(ls assets/dsh-lark-bridge-*.tgz)"
+          elif grep -qE 'E404|404 Not Found|not found' /tmp/npm-view.err; then
+            npm publish "$local_tgz" --access public --provenance --registry=https://registry.npmjs.org/ --tag "$dist_tag"
+            cp "$local_tgz" assets/
+            tgz="$(ls assets/dsh-lark-bridge-*.tgz)"
+          else
+            cat /tmp/npm-view.err >&2
+            exit 1
+          fi
+          (cd assets && sha256sum "$(basename "$tgz")" > "$(basename "$tgz").sha256")
+          if [ "$pre" = "true" ]; then latest_flag=false; else latest_flag=true; fi
+          release_flags=(--prerelease="$pre" --latest="$latest_flag")
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$version" "$tgz" "$tgz.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "v$version" --repo "$GITHUB_REPOSITORY" --notes-file release/release-notes.md "${release_flags[@]}"
+          else
+            gh release create "v$version" --repo "$GITHUB_REPOSITORY" --title "dsh-lark-bridge $version" \
+              --notes-file release/release-notes.md "${release_flags[@]}" "$tgz" "$tgz.sha256"
+          fi
