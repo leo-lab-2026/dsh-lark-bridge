@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
-## [0.6.0-beta.2] - 2026-12-17
+## [0.6.0-beta.3] - 2026-12-17
 
 ### Changed
 - Rewritten as a pure-JavaScript, no-build DSH bundle targeting **DSH 0.3.0-rc.3** and Node `^24.22.3 || >=26.13.1` (`engines.dsh: ^0.3.0-rc.3`).
