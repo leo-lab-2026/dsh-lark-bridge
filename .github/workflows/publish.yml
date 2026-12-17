@@ -97,7 +97,9 @@ jobs:
           version="$(node -p "require('./release/release-meta.json').version")"
           dist_tag="$(node -p "require('./release/release-meta.json').distTag")"
           pre="$(node -p "require('./release/release-meta.json').prerelease")"
-          local_tgz="$(ls release/dsh-lark-bridge-*.tgz)"
+          # npm treats a bare `release/...` spec as a GitHub shorthand; always
+          # pass an absolute tarball path so it publishes the local artifact.
+          local_tgz="$(pwd)/$(ls release/dsh-lark-bridge-*.tgz)"
           test "$(basename "$local_tgz")" = "dsh-lark-bridge-${version}.tgz"
           mkdir -p assets
           set +e
