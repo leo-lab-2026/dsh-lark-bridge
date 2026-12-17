@@ -30,8 +30,10 @@ jobs:
           test "$head_sha" = "$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$head_sha" origin/main
+          # gh does not allow --slurp together with --jq; collect every page and
+          # count merged PRs whose base is main with Node instead.
           merged="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$head_sha/pulls" \
-            --jq '[.[][] | select(.merged_at != null and .base.ref == "main")] | length')"
+            | node -e 'let input=""; process.stdin.setEncoding("utf8"); process.stdin.on("data", chunk => { input += chunk }); process.stdin.on("end", () => { const pages = JSON.parse(input); const pulls = (Array.isArray(pages) ? pages : [pages]).flat(Infinity).filter(item => item && typeof item === "object" && !Array.isArray(item)); const count = pulls.filter(pr => pr.merged_at != null && pr.base && pr.base.ref === "main").length; process.stdout.write(String(count)) })')"
           test "$merged" -gt 0
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
