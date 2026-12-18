@@ -132,6 +132,14 @@ test('binding resolution: channel > workspace by chatId, CWD longest prefix, emp
 
 function J(v) { return JSON.parse(JSON.stringify(v)) }
 
+async function waitFor(predicate, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs
+  while (!predicate()) {
+    if (Date.now() >= deadline) throw new Error('waitFor timed out')
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+}
+
 test('inbound negative gates cause zero prompt/reply/mapping/outbox/state side effects and unknown chat never discovers', async () => {
   const s = await setup({ allowedSenderIds: ['ou_ok'], allowPromptInjection: true, inboundMode: 'mentions', botOpenId: 'ou_bot', botName: 'BridgeBot' })
   try {
@@ -275,7 +283,7 @@ test('approval waterfall: answerApprovals=false delegates to next; true accepts 
 })
 
 test('question timeout: announces expiry, rejects late bare answers without forwarding, explicit routes still work', async () => {
-  const s = await setup({ answerQuestions: true, answerTimeoutMs: 30 })
+  const s = await setup({ answerQuestions: true, answerTimeoutMs: 200 })
   try {
     let browserResolve
     const next = () => new Promise(resolve => { browserResolve = resolve })
@@ -283,10 +291,9 @@ test('question timeout: announces expiry, rejects late bare answers without forw
       agent: { session: s.sessions[0].session },
       questions: [{ id: 'q1', question: '继续吗？', options: [{ label: '是' }, { label: '否' }] }],
     }, next)
-    await new Promise(resolve => setTimeout(resolve, 15))
     assert.equal(s.replies.length, 1)
     assert.match(s.replies[0].text, /需要你回复/)
-    await new Promise(resolve => setTimeout(resolve, 45))
+    await waitFor(() => s.replies.length >= 2)
     assert.equal(s.bridge.pending.size, 0)
     assert.equal(s.replies.length, 2)
     assert.match(s.replies[1].text, /\[DSH sess-1\] ⏰ 等待回答超时（1 秒）/)
@@ -308,16 +315,15 @@ test('question timeout: announces expiry, rejects late bare answers without forw
 })
 
 test('approval timeout: announces expiry and blocks late approval words from being treated as prompts', async () => {
-  const s = await setup({ answerApprovals: true, answerTimeoutMs: 30 })
+  const s = await setup({ answerApprovals: true, answerTimeoutMs: 200 })
   try {
     let browserResolve
     const next = () => new Promise(resolve => { browserResolve = resolve })
     const waterfall = s.bridge.handleApprovalRequest({
       agent: { session: s.sessions[0].session }, toolName: 'bash', reason: 'danger',
     }, next)
-    await new Promise(resolve => setTimeout(resolve, 15))
     assert.match(s.replies[0].text, /等待授权/)
-    await new Promise(resolve => setTimeout(resolve, 45))
+    await waitFor(() => s.replies.length >= 2)
     assert.equal(s.bridge.pending.size, 0)
     assert.match(s.replies.at(-1).text, /\[DSH sess-1\] ⏰ 等待授权超时（1 秒）/)
     const late = await s.bridge.handleInboundMessage(makeMessage({ content: JSON.stringify({ text: '@BridgeBot 允许' }) }))
