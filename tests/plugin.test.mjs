@@ -69,7 +69,10 @@ async function setupPlugin(options = {}) {
   ctx.services.set('connection', { rpc: { handle: (channel, handler) => { panelChannel = channel; panelHandler = handler; return async () => {} } } })
   ctx.connection = ctx.services.get('connection')
   let skillProvider
-  ctx.services.set('skills', { registerProvider: factory => { skillProvider = factory({ invalidate() {} }); return () => {} } })
+  ctx.services.set('skills', {
+    registerProvider: factory => { skillProvider = factory({ invalidate() {} }); return () => {} },
+    list: async () => options.skillList ?? [],
+  })
   ctx.skills = ctx.services.get('skills')
   let command
   ctx.services.set('commands', { register: definition => { command = definition; return () => {} } })
@@ -256,5 +259,56 @@ test('plugin: waterfall listeners are global+prepended; root state avoids ctx.ro
     await p.ctx.disposeAll()
     await sleep(30)
     await cleanupDir(p.root)
+  }
+})
+
+test('plugin: old filesystem skill shadowing the bundled guide is surfaced in status, never modified', async () => {
+  const project = await makeTempDir()
+  const oldSkillDir = join(project, '.agents', 'skills', 'dsh-lark-bridge')
+  await mkdir(oldSkillDir, { recursive: true })
+  await writeFile(join(oldSkillDir, 'SKILL.md'), '---\nname: dsh-lark-bridge\ndescription: old\n---\nold skill\n')
+  const mapping = {
+    version: 1, serverLabel: 'lab', docsRoot: { name: 'DSH-lab', token: 'root' },
+    workspaces: { 'ws-1': { id: 'ws-1', name: 'demo', path: project, groupName: 'lab-demo', chatId: 'oc_w', docFolderToken: 'folder-1' } },
+  }
+  const p = await setupPlugin({
+    mapping,
+    workspaceList: [{ id: 'ws-1', path: project, title: 'demo' }],
+  })
+  try {
+    const status = p.result.buildStatus()
+    assert.deepEqual(status.skillConflict, { provider: 'filesystem', source: 'project-agents', locator: join(oldSkillDir, 'SKILL.md') })
+    assert.match(p.result.statusText(), /skillConflict: project-agents\/filesystem \(.*SKILL\.md\) shadows the bundled dsh-lark-bridge skill/)
+    // Host-layer-only catalog conflict fallback (when no filesystem file is under the scanned roots).
+    const hostLocator = '/home/tester/.agents/skills/dsh-lark-bridge/SKILL.md'
+    const hostConflict = await setupPlugin({
+      mapping: { ...mapping, workspaces: { 'ws-1': { ...mapping.workspaces['ws-1'], path: '/nonexistent/project' } } },
+      skillList: [{ name: 'dsh-lark-bridge', provider: 'filesystem', source: 'user-agents', locator: hostLocator }],
+    })
+    try {
+      assert.match(hostConflict.result.statusText(), /skillConflict: user-agents\/filesystem \(.*SKILL\.md\) shadows the bundled dsh-lark-bridge skill/)
+    } finally {
+      await hostConflict.ctx.disposeAll()
+      await sleep(30)
+      await cleanupDir(hostConflict.root)
+    }
+    // The bundled provider wins → no conflict noise.
+    const clean = await setupPlugin({
+      mapping: { ...mapping, workspaces: { 'ws-1': { ...mapping.workspaces['ws-1'], path: '/repo/demo' } } },
+      skillList: [{ name: 'dsh-lark-bridge', provider: 'dsh-lark-bridge', source: 'bundled' }],
+    })
+    try {
+      assert.equal(clean.result.buildStatus().skillConflict, undefined)
+      assert.equal(clean.result.statusText().includes('skillConflict:'), false)
+    } finally {
+      await clean.ctx.disposeAll()
+      await sleep(30)
+      await cleanupDir(clean.root)
+    }
+  } finally {
+    await p.ctx.disposeAll()
+    await sleep(30)
+    await cleanupDir(p.root)
+    await cleanupDir(project)
   }
 })

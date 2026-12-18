@@ -274,6 +274,62 @@ test('approval waterfall: answerApprovals=false delegates to next; true accepts 
   } finally { await cleanupDir(s.dir) }
 })
 
+test('question timeout: announces expiry, rejects late bare answers without forwarding, explicit routes still work', async () => {
+  const s = await setup({ answerQuestions: true, answerTimeoutMs: 30 })
+  try {
+    let browserResolve
+    const next = () => new Promise(resolve => { browserResolve = resolve })
+    const waterfall = s.bridge.handleQuestionRequest({
+      agent: { session: s.sessions[0].session },
+      questions: [{ id: 'q1', question: '继续吗？', options: [{ label: '是' }, { label: '否' }] }],
+    }, next)
+    await new Promise(resolve => setTimeout(resolve, 15))
+    assert.equal(s.replies.length, 1)
+    assert.match(s.replies[0].text, /需要你回复/)
+    await new Promise(resolve => setTimeout(resolve, 45))
+    assert.equal(s.bridge.pending.size, 0)
+    assert.equal(s.replies.length, 2)
+    assert.match(s.replies[1].text, /\[DSH sess-1\] ⏰ 等待回答超时（1 秒）/)
+    // The old bare numeric answer must not become a prompt/routing command.
+    const late = await s.bridge.handleInboundMessage(makeMessage({ content: JSON.stringify({ text: '@BridgeBot 1' }) }))
+    assert.equal(late.action, 'expired-pending')
+    assert.equal(late.pendingKind, 'question')
+    assert.match(s.replies.at(-1).text, /飞书等待回答已超时，刚才的消息未转发/)
+    assert.equal(s.prompts.length, 0)
+    // Explicit targeting still works after the timeout notice.
+    const explicit = await s.bridge.handleInboundMessage(makeMessage({ content: JSON.stringify({ text: '@BridgeBot #abcdef please continue' }) }))
+    assert.equal(explicit.action, 'prompt')
+    assert.equal(explicit.sessionId, 'sess-1')
+    assert.equal(s.prompts.length, 1)
+    assert.equal(s.prompts[0].content[0].text, 'please continue')
+    browserResolve({ answers: [{ id: 'q1', selected: ['是'] }] })
+    await waterfall
+  } finally { await cleanupDir(s.dir) }
+})
+
+test('approval timeout: announces expiry and blocks late approval words from being treated as prompts', async () => {
+  const s = await setup({ answerApprovals: true, answerTimeoutMs: 30 })
+  try {
+    let browserResolve
+    const next = () => new Promise(resolve => { browserResolve = resolve })
+    const waterfall = s.bridge.handleApprovalRequest({
+      agent: { session: s.sessions[0].session }, toolName: 'bash', reason: 'danger',
+    }, next)
+    await new Promise(resolve => setTimeout(resolve, 15))
+    assert.match(s.replies[0].text, /等待授权/)
+    await new Promise(resolve => setTimeout(resolve, 45))
+    assert.equal(s.bridge.pending.size, 0)
+    assert.match(s.replies.at(-1).text, /\[DSH sess-1\] ⏰ 等待授权超时（1 秒）/)
+    const late = await s.bridge.handleInboundMessage(makeMessage({ content: JSON.stringify({ text: '@BridgeBot 允许' }) }))
+    assert.equal(late.action, 'expired-pending')
+    assert.equal(late.pendingKind, 'approval')
+    assert.match(s.replies.at(-1).text, /飞书等待授权已超时，刚才的消息未转发/)
+    assert.equal(s.prompts.length, 0)
+    browserResolve('rejected')
+    assert.equal(await waterfall, 'rejected')
+  } finally { await cleanupDir(s.dir) }
+})
+
 test('panel RPC: non-owner forbidden with zero side effects; owner write-only setter, shadowed workspace, no secret leakage, allowlist', async () => {
   const s = await setup({ channels: [{ chatId: 'oc_shadow', name: 'shadow-channel', cwdPrefixes: [], credentialKey: 'lark-bridge/legacy' }] })
   try {
