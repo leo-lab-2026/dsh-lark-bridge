@@ -137,6 +137,7 @@ export function apply(ctx, config) {
   let securityFailClosed = false
   let consumer
   let skillProviderDisposer
+  let skillConflict
   let commandDisposer
   let panelDispose
   let outbox
@@ -413,6 +414,7 @@ export function apply(ctx, config) {
       answerApprovals: cfg.answerApprovals === true,
       enabledCategories: categories,
       bindings,
+      ...(skillConflict === undefined ? {} : { skillConflict }),
       migration: migrationSummary(),
       securityFailClosed,
       outbox: { pending: outbox?.inFlight === undefined ? 'idle' : 'busy', queue: delivery?.size ?? 0 },
@@ -429,6 +431,9 @@ export function apply(ctx, config) {
       `Q&A: questions=${info.answerQuestions ? 'on' : 'off'} approvals=${info.answerApprovals ? 'on' : 'off'}`,
       `categories(${info.enabledCategories.length}/11): ${info.enabledCategories.join(', ') || '(none)'}`,
       `bindings: ${info.bindings.length === 0 ? '(none)' : info.bindings.map(b => `${b.kind}:${b.id ?? b.chatId}`).join(', ')}`,
+      ...(info.skillConflict === undefined ? [] : [
+        `skillConflict: ${info.skillConflict.source}/${info.skillConflict.provider}${info.skillConflict.locator ? ` (${info.skillConflict.locator})` : ''} shadows the bundled dsh-lark-bridge skill; remove or rename the older filesystem skill and refresh/restart.`,
+      ]),
       `migration: ${info.migration.present ? `${info.migration.phase}${info.migration.captureMissing ? ' (captureMissing)' : ''} | keys=${JSON.stringify(info.migration.keys)}` : 'none'}`,
       `securityFailClosed: ${info.securityFailClosed ? 'true' : 'false'}`,
     ]
@@ -655,6 +660,59 @@ export function apply(ctx, config) {
           ctx.effect(() => () => { try { dispose() } catch {} }, 'lark-bridge: skill provider')
         }
       }
+      // A pre-0.6 filesystem skill with the same name can win the agent-scoped
+      // skill merge and leave users invoking stale instructions. Agent-scoped
+      // filesystem providers are not visible to host-level skills.list(), so
+      // probe the known DSH skill roots in addition to the host-layer catalog.
+      // Surface the conflict in status/log; never touch the user's skill files.
+      skillConflict = undefined
+      try {
+        const roots = []
+        const seenRoots = new Set()
+        const addRoot = (source, root) => {
+          if (typeof root !== 'string' || root === '') return
+          const key = `${source}\u0000${root}`
+          if (seenRoots.has(key)) return
+          seenRoots.add(key)
+          roots.push({ source, root })
+        }
+        addRoot('user-agents', join(homedir(), '.agents', 'skills'))
+        addRoot('user-dsh', join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'skills'))
+        const addProjectRoot = (projectPath) => {
+          if (typeof projectPath !== 'string' || projectPath === '') return
+          addRoot('project-agents', join(projectPath, '.agents', 'skills'))
+          addRoot('project-dsh', join(projectPath, '.dsh', 'skills'))
+        }
+        try {
+          const workspaces = await Promise.resolve(services.workspaceRegistry?.list?.() ?? [])
+          for (const workspace of Array.isArray(workspaces) ? workspaces : []) addProjectRoot(workspace?.path)
+        } catch {}
+        try {
+          const bindings = await bridge.listBindings()
+          for (const entry of Array.isArray(bindings) ? bindings : []) addProjectRoot(entry?.workspacePath)
+        } catch {}
+        for (const { source, root } of roots) {
+          const locator = join(root, skillName, 'SKILL.md')
+          if (await pathExists(locator)) {
+            skillConflict = { provider: 'filesystem', source, locator }
+            break
+          }
+        }
+        if (skillConflict === undefined) {
+          const listed = typeof skills.list === 'function' ? await skills.list() : undefined
+          const winner = Array.isArray(listed) ? listed.find(item => item?.name === skillName) : undefined
+          if (winner !== undefined && (winner.provider !== 'dsh-lark-bridge' || winner.source !== 'bundled')) {
+            skillConflict = {
+              provider: typeof winner.provider === 'string' ? winner.provider : '',
+              source: typeof winner.source === 'string' ? winner.source : '',
+              ...(typeof winner.locator === 'string' ? { locator: winner.locator } : {}),
+            }
+          }
+        }
+        if (skillConflict !== undefined) {
+          logger.warn(`[lark-bridge] skill conflict: ${skillName} is shadowed by ${skillConflict.source}/${skillConflict.provider}${skillConflict.locator === undefined ? '' : ` at ${skillConflict.locator}`}; remove or rename the older filesystem skill to use the bundled guide.`)
+        }
+      } catch {}
     } catch (error) {
       logger.warn(`[lark-bridge] skill registration failed: ${errorMessage(error)}`)
     }

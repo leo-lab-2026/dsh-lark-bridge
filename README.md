@@ -2,7 +2,7 @@
 
 Feishu/Lark bridge for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH): receive real-time notifications in Feishu groups, continue DSH sessions from a group, answer questions/approvals, and archive documents into Feishu Drive.
 
-This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3** and **Node.js 24.22.3+**.
+This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3 / rc.4** and **Node.js 24.22.3+**.
 
 ## Features
 
@@ -10,25 +10,25 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3** and **Node.js 24.22.3+**.
 - **Denoise**: grace windows for questions/approvals, idle grace for completion/stop attribution, per-category debounce and throttle, `forked` suppression, subagent filtering.
 - **Templates**: per-category templates with documented variables; all default templates are in the plugin Config and editable.
 - **Continue sessions**: mention the bot in a bound group and send a message, `list` sessions, pick `use N`, or address `#<session-code>`. In `inboundMode: mentions`, **every** inbound message — including `list`, `use N` and `#会话码 …` — must mention the app bot. Messages are injected through DSH's `sessionController.prompt`.
-- **Answer from Feishu**: pending `ask_user_question` prompts can be answered in the group; approvals can be enabled explicitly (default is to approve in DSH Web).
+- **Answer from Feishu**: pending `ask_user_question` prompts can be answered in the group; approvals can be enabled explicitly (default is to approve in DSH Web). Answer within `answerTimeoutMs` (default 10 minutes); timeout and late-reply behavior is described under [Answer timeouts and late replies](#answer-timeouts-and-late-replies).
 - **Per-binding webhook credentials**: workspace and legacy channel bindings have separate write-only webhook URL/signing secret stored in DSH credentials, never in Config, `workspaces.json`, logs or CLI output.
 - **Settings panel**: pure-JS client page in **Plugins → dsh-lark-bridge** for behavior/template toggles and per-binding webhook set/test/clear.
 - **CLI and documents**: local Markdown archive, native Feishu document creation via lark-cli, pending-ops outbox for Host-side delivery, read-only status/diagnostics.
 
 ## Requirements
 
-- DeepSeek Harness `0.3.0-rc.3` (`engines.dsh: ^0.3.0-rc.3`).
+- DeepSeek Harness `0.3.0-rc.3` or `0.3.0-rc.4` (`engines.dsh: ^0.3.0-rc.3`).
 - Node.js `^24.22.3 || >=26.13.1`.
 - Official Feishu plugin / `@larksuite/cli` (with a downloaded `lark-cli`) if you need event consumption, group/folder routing or native Feishu documents. Webhook notifications can work without lark-cli once bindings/credentials exist.
 
 ## Install
 
-From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.2`**.
+From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.3`**.
 
 ```sh
-dsh plugin --profile <name> add dsh-lark-bridge@0.6.2
+dsh plugin --profile <name> add dsh-lark-bridge@0.6.3
 # offline tarball (after verifying its sha256):
-dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.2.tgz
+dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.3.tgz
 ```
 
 The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the safe default `inboundMode: mentions`. Its client entry is exported as `./client` and registers `plugins.bundle.config` for key `dsh-lark-bridge`.
@@ -52,6 +52,16 @@ For each group you want to reach:
 1. Match or create the group, docs root and workspace folder with `dsh-feishu route <group> [folder] [--create]`, or write a non-secret mapping with `workspace set`. `route` alone only matches existing groups/folders; `--create` creates the private group (inviting the app bot) and ensures the Drive folder chain under `DSH-<serverLabel>` using the user's lark-cli identity. With one argument, group and workspace folder share the name; with two, the second argument is a folder path and may be nested with `/`. The Host then applies the queued binding. A folder can also be created first in Feishu Drive and passed as `docFolderToken`; documents require this per-workspace folder.
 2. Add a custom bot to the Feishu group (Feishu has no API to create/read custom bot webhooks).
 3. Open the plugin settings page, enter that binding's webhook URL/secret, save, and use **Test**.
+
+### Answer timeouts and late replies
+
+`answerTimeoutMs` defaults to **600000 ms (10 minutes)** and bounds how long the bridge waits for a Feishu reply to a question or approval. When it elapses:
+
+- the bridge posts a `⏰ 等待回答/授权超时` notice in the group and stops treating the request as pending for Feishu; the question/approval remains on the DSH side (fallback to DSH Web), so answer it there or start a new turn/request;
+- for the next **10 minutes**, a late non-command message in that group (for example a bare `1`, `允许`, `拒绝`, or plain answer text) receives a `飞书等待…已超时，刚才的消息未转发` notice and is **not** forwarded as a prompt or numeric session selection;
+- explicit routes — `list`, `use N`, and `#<session-code> …` — remain usable and clear the expired state.
+
+In `inboundMode: mentions`, every reply, including `1`, `允许`, and `拒绝`, must mention the app bot. Raise `answerTimeoutMs` if you need a longer reply window; do not rely on late Feishu replies after the timeout notice.
 
 ## CLI
 
@@ -84,6 +94,13 @@ bash install.sh --migrate --profile-dir "$DSH_PROFILE_DIR"
 `--migrate` captures legacy bundle/profile/home/overlay data into `migration-input/`. On first activation the new plugin migrates plaintext webhook fields from `workspaces.json` and `Config.channels[]` into credentials, preserves route/doc fields (`docFolderToken`, `cwdPrefixes`, `groupName`, etc.), writes the secure defaults (`includeFinalAnswer=false`, `answerApprovals=false`, `allowPromptInjection` by allowlist rule), verifies effective Config after restart-safe state tracking, and deletes `migration-input/` on success. If a higher-priority patch/overlay blocks a write, the affected key stays `pending`/`manual`, the runtime keeps security keys fail-closed, and `status` shows the reason. Residual legacy plaintext backups (for example `*.bak-*`) are reported by path only; POSIX mode bits are not an ACL boundary on Windows.
 
 Upgrading from 0.1–0.3 (the old TypeScript notifier) is a breaking migration: remove the old bundle/row, install 0.6, and reconfigure. Old keys such as `target`, `routing`, `watchdog` do not apply.
+
+### Skill name collision (old filesystem skill)
+
+Some v0.5 setups left a user-level skill at `~/.agents/skills/dsh-lark-bridge/SKILL.md` (or a project `.agents/skills/dsh-lark-bridge/`). A filesystem skill with the same name can win the DSH skill merge over the bundle's built-in `dsh-lark-bridge` guide in the slash menu. `/lark-notify status` then prints a `skillConflict:` line naming the shadowing source/provider/locator, and the Host log contains a `skill conflict` warning. To use the bundled guide:
+
+1. Remove or rename **only** that old `dsh-lark-bridge` skill directory (leave other `lark-*` and unrelated skills untouched); the plugin itself never deletes user skill files.
+2. Refresh the skill catalog / restart DSH and run `/lark-notify status` again; the `skillConflict:` line should be gone and the bundled guide is used.
 
 ## Update and uninstall
 

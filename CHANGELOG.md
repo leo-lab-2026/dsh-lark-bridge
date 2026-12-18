@@ -5,6 +5,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.3] - 2026-12-18
+
+### Added
+- **Timeout UX for Feishu answers/approvals**: when `answerTimeoutMs` elapses, the bridge posts a clear `等待回答/授权超时` notice in the group and returns to the DSH Web wait. A late bare reply (`1`, `允许`, plain text) within the following 10 minutes is answered with a timeout notice and is **not** forwarded as a prompt or session-selection command; explicit `list`, `use N`, and `#<session-code> …` targets still work. Default `answerTimeoutMs` remains 600000 ms (10 min).
+- `/lark-notify status` and the startup log now surface a `skillConflict` hint when a pre-0.6 filesystem skill named `dsh-lark-bridge` shadows the bundled guide (with source/provider/locator). The plugin only reports the conflict and never modifies or deletes user skill files.
+
+### Changed
+- README documents answer timeouts/late replies, the old-skill collision cleanup, and DSH `0.3.0-rc.4` compatibility (rc.3 and rc.4 both verified; `engines.dsh: ^0.3.0-rc.3` accepts both).
+
 ## [0.6.2] - 2026-12-18
 
 ### Fixed

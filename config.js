@@ -75,7 +75,7 @@ export const Config = z.object({
   // ---- Q&A / approval ----------------------------------------------------
   answerQuestions: z.boolean().default(true).volatile().description('允许在飞书回答问题'),
   answerApprovals: z.boolean().default(false).volatile().description('允许在飞书批准授权；默认批准回 Web'),
-  answerTimeoutMs: z.number().min(0).default(600000).volatile().description('等待飞书回答的超时 ms'),
+  answerTimeoutMs: z.number().min(0).default(600000).volatile().description('等待飞书回答/授权的超时 ms；超时后群内提示并回退 DSH Web，随后 10 分钟内的迟到纯回复不再转发'),
 
   // ---- deprecated cards (kept, force ignored in 0.6) ---------------------
   cards: z.boolean().default(false).description('DEPRECATED: 0.6 不支持交互卡片，设为 true 只告警并忽略'),

@@ -161,6 +161,9 @@ export function buildDocsRootName(serverLabel) {
   return `DSH-${sanitizeLabel(serverLabel) || 'host'}`
 }
 
+/** A late answer this long after a Feishu wait times out is still recognized as late. */
+const LATE_ANSWER_WINDOW_MS = 10 * 60 * 1000
+
 export class BridgeService {
   /**
    * @param {object} options
@@ -184,6 +187,7 @@ export class BridgeService {
     this.now = options.now ?? Date.now
     this.mapping = undefined
     this.pending = new Map()
+    this.expiredPending = new Map()
     this.handledIds = new Set()
     this.lastLists = new Map()
     this.currentBySender = new Map()
@@ -764,6 +768,31 @@ export class BridgeService {
     entry.resolve(value)
   }
 
+  #expiredPendingForChat(chatId) {
+    const marker = this.expiredPending.get(chatId)
+    if (marker === undefined) return undefined
+    if (this.now() - marker.expiredAt > LATE_ANSWER_WINDOW_MS) {
+      this.expiredPending.delete(chatId)
+      return undefined
+    }
+    return marker
+  }
+
+  #announcePendingTimeout(entry, cfg, timeoutMs) {
+    if (this.disposed) return
+    // A newer pending request for this chat is now the one Feishu answers.
+    if (this.#latestPendingForChat(entry.chatId) !== undefined) return
+    this.expiredPending.set(entry.chatId, {
+      kind: entry.kind,
+      sessionId: entry.sessionId,
+      expiredAt: this.now(),
+    })
+    const seconds = Math.max(1, Math.round(timeoutMs / 1000))
+    const label = entry.kind === 'question' ? '回答' : '授权'
+    const item = entry.kind === 'question' ? '问题' : '审批'
+    this.#reply(entry.chatId, `[DSH ${entry.sessionId}] ⏰ 等待${label}超时（${seconds} 秒）。飞书不再接收此${item}；${item}仍保留在 DSH 侧，请到 DSH Web 继续处理，或重新发起${item}并在时限内回复。`)
+  }
+
   /** Create a pending Feishu question/approval and send its prompt text. */
   #awaitFeishu(kind, request, session, chatId, binding, cfg) {
     const requestId = uuidv7(this.now())
@@ -771,10 +800,16 @@ export class BridgeService {
     let resolvePromise
     const promise = new Promise(resolve => { resolvePromise = resolve })
     const entry = { requestId, kind, sessionId: String(session.header?.id ?? session.id ?? ''), chatId, binding, createdAt, request, resolve: resolvePromise, timer: undefined, settled: false }
-    const timer = setTimeout(() => { this.#settlePending(entry, undefined) }, Math.max(1, Number(cfg.answerTimeoutMs) || 600000))
+    const timeoutMs = Math.max(1, Number(cfg.answerTimeoutMs) || 600000)
+    const timer = setTimeout(() => {
+      if (entry.settled) return
+      this.#settlePending(entry, undefined)
+      this.#announcePendingTimeout(entry, cfg, timeoutMs)
+    }, timeoutMs)
     if (typeof timer.unref === 'function') timer.unref()
     entry.timer = () => clearTimeout(timer)
     entry.promise = promise
+    this.expiredPending.delete(chatId)
     this.pending.set(requestId, entry)
     const title = entry.sessionId
     let text
@@ -845,6 +880,7 @@ export class BridgeService {
   dispose() {
     this.disposed = true
     for (const entry of [...this.pending.values()]) this.#settlePending(entry, undefined)
+    this.expiredPending.clear()
   }
 
   /** List active root sessions in this group. */
@@ -955,6 +991,7 @@ export class BridgeService {
     if (['list', 'ls', 'sessions', '会话', '会话列表', '列表'].includes(lower)) {
       const gate = evaluateInboundAccess({ ...baseArgs, action: 'list' })
       if (!gate.allow) return gate
+      this.expiredPending.delete(normalized.chatId)
       this.#sendSessionList(normalized.chatId, senderKey)
       return { allow: true, action: 'list' }
     }
@@ -962,6 +999,7 @@ export class BridgeService {
     if (useMatch !== null) {
       const gate = evaluateInboundAccess({ ...baseArgs, action: 'use' })
       if (!gate.allow) return gate
+      this.expiredPending.delete(normalized.chatId)
       const list = this.lastLists.get(senderKey)
       const sessionId = list?.order[Number(useMatch[1]) - 1]
       if (sessionId === undefined) {
@@ -998,6 +1036,24 @@ export class BridgeService {
       this.#settlePending(pending, decision)
       this.#reply(normalized.chatId, decision === 'allowed-once' ? '已允许该操作。' : '已拒绝该操作。')
       return { allow: true, action: 'answer-approval' }
+    }
+
+    // A timed-out Feishu question/approval is no longer pending. Do not let a
+    // late bare answer (for example "1" or "允许") silently become a prompt or
+    // session-selection command; explain the timeout once, then allow retries.
+    const expired = this.#expiredPendingForChat(normalized.chatId)
+    if (expired !== undefined) {
+      const explicitRoute = text.startsWith('#')
+        || /^(?:use|switch|choose|选|用)\s*\d{1,2}(?:\s|$)/i.test(text)
+        || /^\d{1,2}(?:[\s.、:：,，-]+\S)/.test(text)
+        || normalized.replyTo !== undefined || normalized.rootId !== undefined
+      this.expiredPending.delete(normalized.chatId)
+      if (explicitRoute !== true) {
+        const label = expired.kind === 'question' ? '回答' : '授权'
+        const item = expired.kind === 'question' ? '问题' : '审批'
+        this.#reply(normalized.chatId, `[DSH ${expired.sessionId}] ⏰ 飞书等待${label}已超时，刚才的消息未转发。请到 DSH Web 处理，或重新发起${item}后在时限内回复。`)
+        return { allow: true, action: 'expired-pending', pendingKind: expired.kind }
+      }
     }
 
     // Prompt injection path requires allowPromptInjection && allowed list.
