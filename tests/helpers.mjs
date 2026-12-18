@@ -50,10 +50,11 @@ export class FakeScheduler {
   }
 }
 
-export function createFakeCtx() {
+export function createFakeCtx(options = {}) {
   const listeners = new Map()
   const disposers = []
   const services = new Map()
+  const blockedDirect = new Set(options.blockedDirect ?? [])
   const ctx = {
     logger: { debug() {}, info() {}, warn() {}, error() {} },
     root: { fiber: { state: 2 } },
@@ -74,21 +75,35 @@ export function createFakeCtx() {
       if (typeof cleanup === 'function') disposers.push(cleanup)
       return cleanup
     },
-    inject(_deps, fn) {
+    inject(deps, fn) {
       const scope = new Proxy({}, {
         get(_target, prop) {
           if (prop === 'effect') return ctx.effect
           if (prop === 'on') return ctx.on
+          if (Array.isArray(deps) && deps.includes(prop)) return services.get(prop) ?? ctx[prop]
           if (prop in ctx) return ctx[prop]
           return ctx.get(prop)
         },
       })
       fn(scope)
     },
-    get(name) { return services.get(name) },
+    get(name) {
+      if (blockedDirect.has(name)) throw new Error(`cannot get property "${name}" without inject`)
+      return services.get(name)
+    },
     async disposeAll() { for (const d of disposers.splice(0).reverse()) await d() },
     listeners,
     services,
+  }
+  // Emulate DSH 0.3 Cordis: direct service reads require an inject scope.
+  // Writes are still allowed so setup code can install the backing service.
+  for (const name of blockedDirect) {
+    Object.defineProperty(ctx, name, {
+      configurable: true,
+      enumerable: true,
+      get() { throw new Error(`cannot get property "${name}" without inject`) },
+      set(value) { services.set(name, value) },
+    })
   }
   return ctx
 }

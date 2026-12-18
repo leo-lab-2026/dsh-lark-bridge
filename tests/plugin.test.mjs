@@ -45,7 +45,7 @@ async function setupPlugin(options = {}) {
   if (options.mapping !== undefined) await writeFile(join(dataDir, 'workspaces.json'), JSON.stringify(options.mapping, null, 2))
   const credentials = new FakeCredentials()
   for (const [key, value] of options.credentials ?? []) credentials.records.set(key, value)
-  const ctx = createFakeCtx()
+  const ctx = createFakeCtx({ blockedDirect: options.strictServices ?? [] })
   ctx.services.set('credentials', credentials)
   ctx.credentials = credentials
   const editor = new FakeEditor(config)
@@ -190,4 +190,37 @@ test('migration on activation: plaintext migrated to credentials, rejected confi
     await p.ctx.disposeAll()
     await sleep(30)
   } finally { await cleanupDir(p.root) }
+})
+
+test('plugin: optional services are captured through inject scopes under strict Cordis access (active-session list/prompt regression)', async () => {
+  const mapping = {
+    version: 1, serverLabel: 'lab', docsRoot: { name: 'DSH-lab', token: 'root' },
+    workspaces: { 'ws-1': { id: 'ws-1', name: 'demo', path: '/repo/demo', groupName: 'lab-demo', chatId: 'oc_w', docFolderToken: 'folder-1' } },
+  }
+  // Emulate DSH 0.3 Cordis: direct ctx.agents / ctx.sessionController /
+  // ctx.sessionTitle / ctx.workspaceRegistry access throws without inject.
+  const p = await setupPlugin({ mapping, strictServices: ['agents', 'sessionController', 'sessionTitle', 'workspaceRegistry'] })
+  try {
+    p.ctx.services.get('agents').list = () => [{ id: 'sess-1', session: { header: { id: 'sess-1', cwd: '/repo/demo' } } }]
+    p.ctx.services.get('sessionTitle').get = () => ({ title: 'Real active session' })
+    let prompted
+    p.ctx.services.get('sessionController').prompt = async (request) => { prompted = request; return { ok: true } }
+    const message = (text) => ({
+      type: 'im.message.receive_v1',
+      message_id: `m-${Math.random().toString(16).slice(2)}`,
+      chat_id: 'oc_w', sender_id: 'ou_ok', sender_type: 'user', message_type: 'text',
+      content: JSON.stringify({ text }),
+      mentions: [{ name: 'BridgeBot', open_id: 'ou_bot' }], mentionedBot: true,
+    })
+    const list = await p.result.bridge.handleInboundMessage(message('@BridgeBot list'))
+    assert.equal(list.action, 'list')
+    const picked = await p.result.bridge.handleInboundMessage(message('@BridgeBot 1 hello from Feishu'))
+    assert.equal(picked.action, 'prompt')
+    assert.equal(prompted?.sessionId, 'sess-1')
+    assert.equal(prompted?.content?.[0]?.text, 'hello from Feishu')
+  } finally {
+    await p.ctx.disposeAll()
+    await sleep(30)
+    await cleanupDir(p.root)
+  }
 })

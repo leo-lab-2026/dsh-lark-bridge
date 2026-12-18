@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.1] - 2026-12-18
+
+### Fixed
+- **Real-session continuation on DSH 0.3.0-rc.3**: optional services (`agents`, `sessionController`, `sessionTitle`, `workspaceRegistry`, etc.) are now captured through per-service `ctx.inject` scopes instead of direct Cordis context reads, which DSH 0.3 rejects with `cannot get property "…" without inject`. `BridgeService.install()` no longer replaces its service-access facade with the raw context. This restores active-session `list`, `use`, `#会话码` prompt injection, `fallbackToLiveSession`, session titles and workspace lookups in a real Host; previously `list` always reported no active sessions. Adds a strict-Cordis regression test.
+
+### Changed
+- README clarifies that in `inboundMode: mentions`, **every** inbound message (including `list`, `use N` and `#会话码 …`) must mention the app bot.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed
