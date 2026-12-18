@@ -834,8 +834,12 @@ export class BridgeService {
     // the raw Cordis context, where un-injected service reads (agents,
     // sessionController, sessionTitle, ...) throw; the facade resolves those
     // optional services through scoped inject scopes.
-    ctx.on('user-questions/request', (request, next) => this.handleQuestionRequest(request, next))
-    ctx.on('approval/request', (request, next) => this.handleApprovalRequest(request, next))
+    // DSH 0.3 dispatches these waterfalls on an agent-scoped carrier and its
+    // Web answerer is an earlier listener that does not call next() once it
+    // accepts a request. Register globally and prepended so Feishu gets the
+    // first chance; our handlers race `next()` so the Web UI can still answer.
+    ctx.on('user-questions/request', (request, next) => this.handleQuestionRequest(request, next), { global: true, prepend: true })
+    ctx.on('approval/request', (request, next) => this.handleApprovalRequest(request, next), { global: true, prepend: true })
   }
 
   dispose() {

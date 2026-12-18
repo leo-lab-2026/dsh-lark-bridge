@@ -23,12 +23,12 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3** and **Node.js 24.22.3+**.
 
 ## Install
 
-From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.1`**.
+From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.2`**.
 
 ```sh
-dsh plugin --profile <name> add dsh-lark-bridge@0.6.1
+dsh plugin --profile <name> add dsh-lark-bridge@0.6.2
 # offline tarball (after verifying its sha256):
-dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.1.tgz
+dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.2.tgz
 ```
 
 The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the safe default `inboundMode: mentions`. Its client entry is exported as `./client` and registers `plugins.bundle.config` for key `dsh-lark-bridge`.

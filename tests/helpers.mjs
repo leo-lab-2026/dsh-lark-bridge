@@ -52,6 +52,7 @@ export class FakeScheduler {
 
 export function createFakeCtx(options = {}) {
   const listeners = new Map()
+  const eventListeners = []
   const disposers = []
   const services = new Map()
   const blockedDirect = new Set(options.blockedDirect ?? [])
@@ -59,7 +60,8 @@ export function createFakeCtx(options = {}) {
     logger: { debug() {}, info() {}, warn() {}, error() {} },
     root: { fiber: { state: 2 } },
     fiber: { state: 2, entry: { id: 'lark-bridge', options: {} } },
-    on(event, listener) {
+    on(event, listener, options) {
+      eventListeners.push({ name: event, listener, options })
       const list = listeners.get(event) ?? []
       list.push(listener)
       listeners.set(event, list)
@@ -93,6 +95,7 @@ export function createFakeCtx(options = {}) {
     },
     async disposeAll() { for (const d of disposers.splice(0).reverse()) await d() },
     listeners,
+    eventListeners,
     services,
   }
   // Emulate DSH 0.3 Cordis: direct service reads require an inject scope.

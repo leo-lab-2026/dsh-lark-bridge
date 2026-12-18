@@ -5,6 +5,13 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.2] - 2026-12-18
+
+### Fixed
+- **Real Feishu Q&A and approval interception on DSH 0.3.0-rc.3**: `user-questions/request` and `approval/request` are agent-scoped waterfalls whose shipped Web answerer is an earlier listener that does not call `next()` once it accepts a request. The bridge now registers both listeners with `{ global: true, prepend: true }` so Feishu gets the first chance while the handler still races `next()` for Web answers. Previously a Feishu reply such as `@bot 1`, `@bot 允许` or `@bot 拒绝` was never treated as a pending answer and could be reported as an empty instruction/prompt.
+- **Farewell notification (`goodbye`)**: reading the root state via `ctx.root` is rejected by Cordis 0.3 without an inject declaration, so `rootActiveState` was always undefined and the goodbye template never fired on shutdown. The plugin now walks the `ctx.fiber.parent` chain (`rootFiberStateOf`) and sends `👋 DSH 已正常退出` on graceful Host unload.
+- **Status version**: `buildStatus()` / `/lark-notify status` now report the installed package version instead of the hard-coded `0.6.0`.
+
 ## [0.6.1] - 2026-12-18
 
 ### Fixed
