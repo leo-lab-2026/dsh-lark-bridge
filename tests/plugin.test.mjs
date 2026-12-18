@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { apply } from '../index.js'
+import { apply, rootFiberStateOf } from '../index.js'
 import { resolveConfigDefaults } from '../config.js'
 import { credentialKeyFor } from '../util.js'
 import { makeTempDir, cleanupDir, createFakeCtx } from './helpers.mjs'
@@ -218,6 +218,40 @@ test('plugin: optional services are captured through inject scopes under strict 
     assert.equal(picked.action, 'prompt')
     assert.equal(prompted?.sessionId, 'sess-1')
     assert.equal(prompted?.content?.[0]?.text, 'hello from Feishu')
+  } finally {
+    await p.ctx.disposeAll()
+    await sleep(30)
+    await cleanupDir(p.root)
+  }
+})
+
+test('plugin: waterfall listeners are global+prepended; root state avoids ctx.root; status reports package version', async () => {
+  const mapping = {
+    version: 1, serverLabel: 'lab', docsRoot: { name: 'DSH-lab', token: 'root' },
+    workspaces: { 'ws-1': { id: 'ws-1', name: 'demo', path: '/repo/demo', groupName: 'lab-demo', chatId: 'oc_w', docFolderToken: 'folder-1' } },
+  }
+  // Real DSH 0.3 Cordis rejects ctx.root without inject; the helper must walk
+  // the fiber parent chain instead of touching ctx.root.
+  let rootTouched = false
+  const fakeCtx = {
+    get root() { rootTouched = true; throw new Error('cannot get property "root" without inject') },
+    fiber: { state: 1, parent: { fiber: { state: 2, parent: { fiber: { state: 5, parent: { fiber: { state: 5 } } } } } } },
+  }
+  assert.equal(rootFiberStateOf(fakeCtx), 5)
+  assert.equal(rootTouched, false)
+  const p = await setupPlugin({ mapping })
+  try {
+    for (const name of ['user-questions/request', 'approval/request']) {
+      const registrations = p.ctx.eventListeners.filter(entry => entry.name === name)
+      assert.equal(registrations.length >= 1, true, `missing listener for ${name}`)
+      const options = registrations.at(-1).options
+      assert.equal(options?.global, true, `${name} listener must be global`)
+      assert.equal(options?.prepend, true, `${name} listener must be prepended before the DSH Web answerer`)
+    }
+    const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+    const status = p.result.buildStatus()
+    assert.equal(status.version, manifest.version)
+    assert.equal(p.result.statusText().includes(`dsh-lark-bridge ${manifest.version}`), true)
   } finally {
     await p.ctx.disposeAll()
     await sleep(30)

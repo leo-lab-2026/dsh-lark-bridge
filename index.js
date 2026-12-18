@@ -4,6 +4,7 @@
  */
 import { basename, join } from 'node:path'
 import { homedir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Config, readConfig } from './config.js'
@@ -51,6 +52,35 @@ export const inject = ['credentials']
 
 const TRACKED_KEYS = ['inboundMode', 'allowedSenderIds', 'allowPromptInjection', 'includeFinalAnswer', 'answerApprovals', 'channels', 'workspaces']
 const SECURITY_KEYS = ['allowPromptInjection', 'includeFinalAnswer', 'answerApprovals']
+const PLUGIN_VERSION = (() => {
+  try {
+    const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+    return typeof manifest.version === 'string' && manifest.version !== '' ? manifest.version : 'unknown'
+  } catch { return 'unknown' }
+})()
+
+/**
+ * Read the root fiber lifecycle state without the raw Cordis `ctx.root`
+ * property: DSH 0.3 rejects non-injected access with
+ * `cannot get property "root" without inject`. `ctx.fiber` is always
+ * available; walking its parent-context chain reaches the root fiber.
+ * @param {any} ctx plugin/Cordis context
+ * @returns {number|undefined} root fiber state, or undefined if unavailable
+ */
+export function rootFiberStateOf(ctx) {
+  try {
+    let fiber = ctx?.fiber
+    const seen = new Set()
+    for (let i = 0; fiber && i < 128; i++) {
+      if (seen.has(fiber)) break
+      seen.add(fiber)
+      const parentFiber = fiber.parent?.fiber
+      if (!parentFiber || parentFiber === fiber) break
+      fiber = parentFiber
+    }
+    return fiber?.state
+  } catch { return undefined }
+}
 
 function safeGet(ctx, key) {
   try {
@@ -101,7 +131,7 @@ export function apply(ctx, config) {
   const logger = makeLogger(ctx)
   const scheduler = defaultScheduler()
   const activationId = uuidv7()
-  const rootActiveState = (() => { try { return ctx?.root?.fiber?.state } catch { return undefined } })()
+  const rootActiveState = rootFiberStateOf(ctx)
   let disposed = false
   let migrationState
   let securityFailClosed = false
@@ -368,7 +398,7 @@ export function apply(ctx, config) {
     }))
     const info = {
       name,
-      version: '0.6.0',
+      version: PLUGIN_VERSION,
       dataDir,
       serverLabel: bridge.serverLabel(cfg),
       cli: {
@@ -393,7 +423,7 @@ export function apply(ctx, config) {
   const statusText = () => {
     const info = buildStatus()
     const lines = [
-      `dsh-lark-bridge 0.6.0 | dataDir: ${info.dataDir}`,
+      `dsh-lark-bridge ${info.version} | dataDir: ${info.dataDir}`,
       `serverLabel: ${info.serverLabel} | inboundMode: ${info.inboundMode} | promptInjection: ${info.allowPromptInjection ? 'on' : 'off'}`,
       `lark-cli: ${info.cli.configured ? `${info.cli.source} (${info.cli.path})` : `unavailable (${info.cli.code ?? 'none'})`}`,
       `Q&A: questions=${info.answerQuestions ? 'on' : 'off'} approvals=${info.answerApprovals ? 'on' : 'off'}`,
@@ -769,7 +799,7 @@ export function apply(ctx, config) {
       if (consumer !== undefined) { const c = consumer; consumer = undefined; await c.stop() }
     } catch {}
     try {
-      const currentRoot = (() => { try { return ctx?.root?.fiber?.state } catch { return undefined } })()
+      const currentRoot = rootFiberStateOf(ctx)
       if (rootActiveState !== undefined && currentRoot !== undefined && currentRoot !== rootActiveState) engine.sendGoodbye()
     } catch {}
     try { engine.dispose() } catch {}
