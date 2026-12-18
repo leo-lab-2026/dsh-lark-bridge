@@ -44,7 +44,9 @@ import {
 export const name = 'lark-bridge'
 export { Config }
 // Cordis service access (notably the credentials traceable proxy) requires the
-// dependency to be declared for this plugin's context.
+// dependency to be declared for this plugin's context. Optional services are
+// resolved through per-service ctx.inject() scopes below: DSH 0.3's Cordis
+// rejects direct ctx.<service> reads for non-injected services.
 export const inject = ['credentials']
 
 const TRACKED_KEYS = ['inboundMode', 'allowedSenderIds', 'allowPromptInjection', 'includeFinalAnswer', 'answerApprovals', 'channels', 'workspaces']
@@ -133,20 +135,46 @@ export function apply(ctx, config) {
     return plain
   }
 
+  // Captured through scoped injection so Cordis 0.3 does not reject optional
+  // service reads (e.g. `cannot get property "agents" without inject`).
+  const injectedOptional = Object.create(null)
+  const optionalService = (name) => injectedOptional[name] ?? safeGet(ctx, name)
   const services = {
     get credentials() { return safeGet(ctx, 'credentials') },
-    get workspaceRegistry() { return safeGet(ctx, 'workspaceRegistry') },
-    get agents() { return safeGet(ctx, 'agents') },
-    get sessionController() { return safeGet(ctx, 'sessionController') },
-    get sessionTitle() { return safeGet(ctx, 'sessionTitle') },
-    get configEditor() { return safeGet(ctx, 'configEditor') },
-    get skills() { return safeGet(ctx, 'skills') },
-    get commands() { return safeGet(ctx, 'commands') },
-    get subprocess() { return safeGet(ctx, 'subprocess') },
-    get webApp() { return safeGet(ctx, 'webApp') },
+    get workspaceRegistry() { return optionalService('workspaceRegistry') },
+    get agents() { return optionalService('agents') },
+    get sessionController() { return optionalService('sessionController') },
+    get sessionTitle() { return optionalService('sessionTitle') },
+    get configEditor() { return optionalService('configEditor') },
+    get skills() { return optionalService('skills') },
+    get commands() { return optionalService('commands') },
+    get subprocess() { return optionalService('subprocess') },
+    get webApp() { return optionalService('webApp') },
     get connection() { return safeGet(ctx, 'connection') },
     get webServer() { return safeGet(ctx, 'webServer') },
   }
+
+  const captureOptionalServices = () => {
+    if (typeof ctx.inject !== 'function') return
+    for (const name of ['workspaceRegistry', 'agents', 'sessionController', 'sessionTitle', 'configEditor', 'skills', 'commands', 'subprocess', 'webApp']) {
+      try {
+        ctx.inject([name], (scope) => {
+          let value
+          try { value = scope?.[name] } catch { return }
+          if (value === undefined) return
+          injectedOptional[name] = value
+          try {
+            if (typeof scope?.effect === 'function') {
+              scope.effect(() => () => {
+                if (injectedOptional[name] === value) delete injectedOptional[name]
+              }, `lark-bridge: optional service ${name}`)
+            }
+          } catch {}
+        })
+      } catch {}
+    }
+  }
+  captureOptionalServices()
 
   // Resolve lark-cli eagerly; failures disable only lark-cli dependent paths.
   try {

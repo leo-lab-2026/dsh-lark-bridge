@@ -9,7 +9,7 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3** and **Node.js 24.22.3+**.
 - **Notifications (12-category model, 11 enabled in 0.6)**: permission asks, questions, errors, completion, target blocked, max tokens, aborted turns, interrupted turns, model retries, stalls, and whole-tree goodbye. The process-death watchdog is deferred to 0.7.
 - **Denoise**: grace windows for questions/approvals, idle grace for completion/stop attribution, per-category debounce and throttle, `forked` suppression, subagent filtering.
 - **Templates**: per-category templates with documented variables; all default templates are in the plugin Config and editable.
-- **Continue sessions**: mention the bot in a bound group and send a message, `list` sessions, pick `use N`, or address `#<session-code>`. Messages are injected through DSH's `sessionController.prompt`.
+- **Continue sessions**: mention the bot in a bound group and send a message, `list` sessions, pick `use N`, or address `#<session-code>`. In `inboundMode: mentions`, **every** inbound message — including `list`, `use N` and `#会话码 …` — must mention the app bot. Messages are injected through DSH's `sessionController.prompt`.
 - **Answer from Feishu**: pending `ask_user_question` prompts can be answered in the group; approvals can be enabled explicitly (default is to approve in DSH Web).
 - **Per-binding webhook credentials**: workspace and legacy channel bindings have separate write-only webhook URL/signing secret stored in DSH credentials, never in Config, `workspaces.json`, logs or CLI output.
 - **Settings panel**: pure-JS client page in **Plugins → dsh-lark-bridge** for behavior/template toggles and per-binding webhook set/test/clear.
@@ -23,12 +23,12 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3** and **Node.js 24.22.3+**.
 
 ## Install
 
-From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.0`**.
+From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.1`**.
 
 ```sh
-dsh plugin --profile <name> add dsh-lark-bridge@0.6.0
+dsh plugin --profile <name> add dsh-lark-bridge@0.6.1
 # offline tarball (after verifying its sha256):
-dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.0.tgz
+dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.1.tgz
 ```
 
 The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the safe default `inboundMode: mentions`. Its client entry is exported as `./client` and registers `plugins.bundle.config` for key `dsh-lark-bridge`.

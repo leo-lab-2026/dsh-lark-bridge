@@ -830,7 +830,10 @@ export class BridgeService {
   }
 
   install(ctx) {
-    this.ctx = ctx
+    // Keep the service-access facade passed at construction. `ctx` here is
+    // the raw Cordis context, where un-injected service reads (agents,
+    // sessionController, sessionTitle, ...) throw; the facade resolves those
+    // optional services through scoped inject scopes.
     ctx.on('user-questions/request', (request, next) => this.handleQuestionRequest(request, next))
     ctx.on('approval/request', (request, next) => this.handleApprovalRequest(request, next))
   }
