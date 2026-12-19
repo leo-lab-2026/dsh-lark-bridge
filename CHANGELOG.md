@@ -5,6 +5,23 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.5] - 2026-12-19
+
+### Added (documentation only)
+- **[USER-MANUAL.md](USER-MANUAL.md) — Chinese user manual** focused on using each DSH workspace after installation:
+  - two Feishu bots per group (app bot for inbound/events vs custom webhook bot for outbound notifications), what each enables;
+  - post-install checks, safe defaults and the exact permission gates for prompts/list/use vs question answers vs approvals;
+  - workspace ↔ group ↔ webhook ↔ docs-folder mapping and cwd longest-prefix isolation;
+  - step-by-step per-workspace onboarding: `sync` to seed registered DSH workspaces, `route --create` or existing/custom group via `workspace set --group-name`, adding bots, writing webhook URL/secret only in the panel, testing;
+  - explicit warning not to run `route --create` before the workspace mapping exists (pathless synthetic mapping cannot see real workspace sessions);
+  - daily commands (`list`, `use N`, `#code`, `N content`, plain text fallback), text answers/approvals and timeout rules, per-workspace document archiving (`doc-push`, `doc-backfill`, `doc-list`, `doc-smoke`);
+  - multi-workspace example, change/removal management, upgrade workflow, troubleshooting table, security/backups and 0.6.x limitations, plus CLI/config/panel quick reference.
+
+### Changed
+- README links the user manual, documents the Host-vs-standalone-CLI `Config.cliPath` / `LARK_CLI_PATH` behavior and expands update guidance (registry UI Versions, CLI exact-version add, tarball/link reinstall, official plugin matching DSH).
+- `INSTALL-WITH-AI.md` prompts now target 0.6.5, link the per-workspace manual and explain the Host-vs-CLI CLI-path resolution when verifying.
+- `package.json` / `check-pack` include and require `USER-MANUAL.md` (25 files in the tarball). No runtime code, Config schema or test logic changes.
+
 ## [0.6.4] - 2026-12-19
 
 ### Changed (documentation only)
