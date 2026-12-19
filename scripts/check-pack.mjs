@@ -45,6 +45,7 @@ const REQUIRED = [
   'package/skills/dsh-lark-bridge/SKILL.md',
   'package/README.md',
   'package/CHANGELOG.md',
+  'package/INSTALL-WITH-AI.md',
   'package/LICENSE',
 ]
 const FORBIDDEN_PREFIXES = [
@@ -92,7 +93,7 @@ if (pkg !== undefined) {
   }
   if (scripts.test !== 'node --test') problems.push('scripts.test must be node --test')
   if (pkg.scripts?.prepack || pkg.scripts?.prepare || pkg.scripts?.prepublishOnly || pkg.scripts?.postinstall) problems.push('lifecycle scripts are forbidden')
-  const requiredFiles = ['index.js', 'client.js', 'config.js', 'util.js', 'lark.js', 'bridge.js', 'outbox.js', 'migration.js', 'panel.js', 'notify', 'bin', 'skills', 'README.md', 'CHANGELOG.md']
+  const requiredFiles = ['index.js', 'client.js', 'config.js', 'util.js', 'lark.js', 'bridge.js', 'outbox.js', 'migration.js', 'panel.js', 'notify', 'bin', 'skills', 'README.md', 'CHANGELOG.md', 'INSTALL-WITH-AI.md']
   for (const item of requiredFiles) {
     const present = Array.isArray(pkg.files) && pkg.files.some(entry => entry === item || entry === `${item}/`)
     if (!present) problems.push(`package.json files missing: ${item}`)

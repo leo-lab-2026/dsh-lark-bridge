@@ -1,6 +1,6 @@
 {
   "name": "dsh-lark-bridge",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Feishu/Lark bridge for DeepSeek Harness: group chat notifications, continue sessions from Feishu, and archive documents.",
   "license": "MIT",
   "keywords": [
@@ -50,7 +50,8 @@
     "bin/",
     "skills/",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "INSTALL-WITH-AI.md"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
