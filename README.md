@@ -19,19 +19,51 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3 / rc.4** and **Node.js 24.22
 
 - DeepSeek Harness `0.3.0-rc.3` or `0.3.0-rc.4` (`engines.dsh: ^0.3.0-rc.3`).
 - Node.js `^24.22.3 || >=26.13.1`.
-- Official Feishu plugin / `@larksuite/cli` (with a downloaded `lark-cli`) if you need event consumption, group/folder routing or native Feishu documents. Webhook notifications can work without lark-cli once bindings/credentials exist.
+- **`lark-cli` is not bundled or installed by this plugin.** For event intake, group/folder routing (`route`), native Feishu documents and other CLI-backed features, first make `lark-cli` available via either the official Feishu plugin (`@deepseek-ai/dsh-feishu`) matching your DSH version or a manual `lark-cli` + `Config.cliPath`/`LARK_CLI_PATH`. See [lark-cli prerequisite](#lark-cli-prerequisite-official-plugin-or-manual). Webhook notifications can work without lark-cli once bindings/credentials exist.
 
 ## Install
 
-From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.3`**.
+Recommended order:
+
+1. Confirm the target DSH profile and back up its profile/DSH data before changing a real or in-use profile.
+2. Make `lark-cli` available (optional for webhook-only use): install the official `@deepseek-ai/dsh-feishu` matching your DSH version, or install `lark-cli` manually and configure `cliPath`/`LARK_CLI_PATH`.
+3. Install **`dsh-lark-bridge@0.6.4`**.
+4. Restart/reload if needed and verify with `dsh-feishu status --json` and `/lark-notify status`.
+5. Configure webhook URL/secret in the plugin panel (write-only), set `allowedSenderIds`, add bindings, and send a test notification.
+
+From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.4`**.
 
 ```sh
-dsh plugin --profile <name> add dsh-lark-bridge@0.6.3
+dsh plugin --profile <name> add dsh-lark-bridge@0.6.4
 # offline tarball (after verifying its sha256):
-dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.3.tgz
+dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.4.tgz
 ```
 
 The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the safe default `inboundMode: mentions`. Its client entry is exported as `./client` and registers `plugins.bundle.config` for key `dsh-lark-bridge`.
+
+### lark-cli prerequisite (official plugin or manual)
+
+`dsh-lark-bridge`'s package has no `@larksuite/cli` dependency and runs no install/download script. It looks for `lark-cli` in this order: `Config.cliPath` → `LARK_CLI_PATH` → an already installed `@larksuite/cli` package visible to Node module resolution → unavailable. It does **not** scan `PATH` and does **not** run `npm install`/download lark-cli for you.
+
+Choose one:
+
+1. **Recommended — official Feishu plugin.** Install `@deepseek-ai/dsh-feishu` matching your DSH version through the DSH plugin page (for DSH `0.3.0-rc.4`, use `@deepseek-ai/dsh-feishu@0.3.0-rc.4`; for `0.3.0-rc.3`, use `0.3.0-rc.3`). The official package installs a pinned `@larksuite/cli`, downloads/validates the `lark-cli` executable, supplies the account-connection UI and the `feishu` skill. Approve its install script/binary download when prompted (plugin page **allow scripts and retry**, or the plugin-manager equivalent) and connect your Feishu account in its plugin page. Then install `dsh-lark-bridge` and restart/reload the Host or plugin so the bridge can detect the CLI. The official package's npm `latest` tag may lag behind; prefer the plugin-page update or an explicit version/`next` tag rather than `latest`.
+2. **Manual — bring your own lark-cli.** Install `@larksuite/cli` (allowing its install script to download the native binary) or obtain an official `lark-cli` release, then set `Config.cliPath` or `LARK_CLI_PATH` to the **absolute path of the executable** (not a directory or bare command name). Restart/reload the plugin/Host after setting it.
+
+Do not install a second `lark-cli` "for the bridge": one CLI installed by the official plugin is reused by both plugins. Verify:
+
+```text
+dsh-feishu status --json    # shell: expect cli.configured: true; cli.source: config | env | package
+/lark-notify status         # DSH slash command: expect lark-cli: ... (not "unavailable")
+```
+
+If neither prerequisite is available, the plugin still loads and can deliver notifications to already-configured webhook bindings, but `route`, event consumption, native document creation/backfill and other CLI-backed features fail soft (`cli.configured: false`).
+
+### Install with an AI agent
+
+[`INSTALL-WITH-AI.md`](INSTALL-WITH-AI.md) contains copy-ready prompts (Chinese and English) for an AI agent with shell access. The agent is instructed to check the DSH version, confirm and back up the target profile, make `lark-cli` available (official plugin first, or manual absolute path), install/update `dsh-lark-bridge`, configure safe defaults, verify with read-only checks, and report manual steps. You still confirm the real profile and enter webhook URL/secret only in the write-only plugin panel; never paste secrets into the AI chat.
+
+Raw prompt on `main`: <https://raw.githubusercontent.com/leo-lab-2026/dsh-lark-bridge/main/INSTALL-WITH-AI.md>
 
 ## Configure
 
@@ -115,7 +147,7 @@ Some v0.5 setups left a user-level skill at `~/.agents/skills/dsh-lark-bridge/SK
 - Process-death watchdog is deferred to 0.7 (no external secret source yet).
 - Inbound unknown chats never auto-discover or auto-map; `autoDiscover` applies only to known workspace/outbound CWD paths.
 - Document backfill is manual. Large documents are archived locally and fall back to webhook text; native creation requires lark-cli with user authorization and a `docFolderToken`.
-- Events are consumed through lark-cli. Without the official Feishu plugin/lark-cli, bridge/prompt features fail soft; notifications via already-configured webhooks still work.
+- Events are consumed through lark-cli. Without the official Feishu plugin/lark-cli (see [lark-cli prerequisite](#lark-cli-prerequisite-official-plugin-or-manual)), bridge/prompt features fail soft; notifications via already-configured webhooks still work.
 
 ## Development
 

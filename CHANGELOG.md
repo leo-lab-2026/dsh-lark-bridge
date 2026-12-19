@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [0.6.4] - 2026-12-19
+
+### Changed (documentation only)
+- **Install prerequisites made explicit**: `dsh-lark-bridge` does not bundle, install or download `lark-cli`. README now explains both supported ways to make it available — install the official `@deepseek-ai/dsh-feishu` matching the DSH version (recommended; reuses its pinned `@larksuite/cli`, CLI binary, account UI and `feishu` skill), or bring a manual `lark-cli` and set `Config.cliPath`/`LARK_CLI_PATH` to the absolute executable path. It documents the resolver order (no `PATH` scan), webhook-only fail-soft behavior, verification commands and "one lark-cli only" guidance.
+- Added [`INSTALL-WITH-AI.md`](INSTALL-WITH-AI.md): copy-ready Chinese and English prompts for an AI agent to inspect/back up the target profile, install prerequisites and the bridge, configure safe defaults, verify, and report manual steps without handling secrets.
+
+No runtime code, configuration schema, test or tarball-functionality changes in this release.
+
 ## [0.6.3] - 2026-12-18
 
 ### Added
