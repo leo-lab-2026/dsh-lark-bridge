@@ -4,12 +4,15 @@ This guide gives a copy-paste prompt an AI agent (with shell access to your DSH 
 The agent should inspect the machine, back up the target profile, install the plugin and its
 `lark-cli` prerequisite in the right order, configure safely, and report what it did.
 
+After installation, connecting each DSH workspace to its own Feishu group is covered step by step in
+[`USER-MANUAL.md`](USER-MANUAL.md). Point the agent there when you want workspace bindings configured too.
+
 **You still do the sensitive/UI steps yourself:** confirm the target profile and backups, approve
 package/CLI downloads, log in / connect Feishu on the DSH plugin page, add a custom bot to a
 Feishu group, and type webhook URL/secret **directly into the plugin settings panel**. Never paste
 webhook URLs, secrets, API keys, or `.credentials.yaml` contents into an AI chat.
 
-Current target release: `dsh-lark-bridge@0.6.4` (check GitHub Releases / npm for the latest).
+Current target release: `dsh-lark-bridge@0.6.5` (check GitHub Releases / npm for the latest).
 Repository: https://github.com/leo-lab-2026/dsh-lark-bridge
 
 ---
@@ -21,7 +24,7 @@ Repository: https://github.com/leo-lab-2026/dsh-lark-bridge
 https://github.com/leo-lab-2026/dsh-lark-bridge 的 README.md 和 INSTALL-WITH-AI.md，然后按下面步骤操作。
 遇到不确定、需要账号/权限或破坏性操作时先停下来问我；不要猜。
 
-目标：在 DSH 的 profile <由你与我确认> 中安装 dsh-lark-bridge 最新稳定版（本提示词写作时为 0.6.4；
+目标：在 DSH 的 profile <由你与我确认> 中安装 dsh-lark-bridge 最新稳定版（本提示词写作时为 0.6.5；
 先核对 GitHub Release/npm 最新稳定版），按需让 lark-cli 可用，并做只读/安全冒烟。不要修改或删除我已有的
 技能、会话、凭据或无关数据，除非我明确同意。
 
@@ -51,10 +54,12 @@ https://github.com/leo-lab-2026/dsh-lark-bridge 的 README.md 和 INSTALL-WITH-A
 - 安装/更新后按 DSH 要求重启或重新加载 Host/插件，这样 dsh-lark-bridge 才能重新检测到 CLI。
 方案 B（手动）：由我提供或确认一个 lark-cli 可执行文件。
 - 可安装 @larksuite/cli（允许其 install 脚本来下载二进制）或使用官方 lark-cli release；将
-  Config.cliPath 或环境变量 LARK_CLI_PATH 设为该可执行文件的绝对路径（必须是文件且可执行，不要指向目录，
-  不要只填命令名）。插件不会盲目从 PATH 搜索 lark-cli。
-- 配置后重启/重新加载；运行 `dsh-feishu status --json` 确认 cli.configured=true（查看 source 是
-  config、env 还是 package）。若仍失败，请如实报告，不要假装成功。
+  Config.cliPath（供 Host）和环境变量 LARK_CLI_PATH（供终端命令与独立 CLI）设为该可执行文件的绝对路径
+  （必须是文件且可执行，不要指向目录，不要只填命令名）。插件不会盲目从 PATH 搜索 lark-cli。
+  Config.cliPath 只由 Host 使用；独立 CLI 的 status/route/sync/doc-* 只解析 LARK_CLI_PATH 或
+  @larksuite/cli 包。若用官方插件提供 CLI，一般不需要手动设路径。
+- 配置后重启/重新加载；用 `/lark-notify status` 确认 Host 的 lark-cli 状态（尤其 Config.cliPath），
+  用 `dsh-feishu status --json` 确认独立 CLI 解析（env/package）。若仍失败，请如实报告，不要假装成功。
 - 如果 lark-cli 暂时不可用，可以继续仅安装桥接插件并向已配置的 webhook 发送通知，但必须告诉我
   event consumption、route、原生文档等功能尚不可用。
 
@@ -84,8 +89,9 @@ https://github.com/leo-lab-2026/dsh-lark-bridge 的 README.md 和 INSTALL-WITH-A
 3. 不需要在真实工作区/会话上做任何破坏性测试。
 
 六、验证与报告
-- 只读验证：插件页/列表显示 dsh-lark-bridge 启用且版本正确；`dsh-feishu status --json` 显示
-  cli.configured=true（若安装了 lark-cli）；`/lark-notify status` 正常输出；在插件面板点配置的
+- 只读验证：插件页/列表显示 dsh-lark-bridge 启用且版本正确；`/lark-notify status` 正常输出并反映
+  Host 的 lark-cli 状态（尤其 Config.cliPath）；`dsh-feishu status --json` 反映独立 CLI 解析的
+  env/package 状态（若安装了 lark-cli）；在插件面板点配置的
   “测试”发一条测试通知（如果有已配置 webhook 且我确认发送），确认我收到；需要时用 scratch 工作区的
   真实 `@bot list` / `#会话码 请只回复 ok` 做最小冒烟。不要在真实会话做故障注入、拒绝审批或中断测试。
 - 如果未安装 webhook/绑定，明确说“只完成了安装/CLI 验证，通知绑定待用户配置”，不要声称已收到通知。
@@ -110,7 +116,7 @@ machine. First read README.md and INSTALL-WITH-AI.md at
 https://github.com/leo-lab-2026/dsh-lark-bridge, then follow these steps. Stop and ask me whenever
 you are unsure, need account/permission, or are about to perform a destructive action. Do not guess.
 
-Goal: install the latest stable dsh-lark-bridge (0.6.4 when this prompt was written; verify the latest
+Goal: install the latest stable dsh-lark-bridge (0.6.5 when this prompt was written; verify the latest
 GitHub Release/npm version) into a DSH profile <confirm with me>, make lark-cli available where
 needed, configure safely, and run read-only/smoke verification. Do not modify or delete my existing
 skills, sessions, credentials or unrelated data without my explicit consent.
@@ -132,9 +138,13 @@ skills, sessions, credentials or unrelated data without my explicit consent.
       allow them. I will complete Feishu login/account connection on its plugin page; do not enter
       credentials for me. Restart/reload as required after install.
    B. Or use a lark-cli I provide: install @larksuite/cli (allow its script to download the binary) or
-      an official lark-cli release, then set Config.cliPath or LARK_CLI_PATH to the absolute path of
-      the executable (a file, not a directory or bare command; the plugin does not search PATH).
-      Restart/reload and check `dsh-feishu status --json` for cli.configured=true.
+      an official lark-cli release, then set Config.cliPath (for the Host) and LARK_CLI_PATH (for
+      terminal maintenance commands / the standalone CLI) to the absolute path of the executable
+      (a file, not a directory or bare command; the plugin does not search PATH). Config.cliPath is
+      read by the Host only; standalone `dsh-feishu status/route/sync/doc-*` resolve LARK_CLI_PATH or
+      the @larksuite/cli package. With the official plugin-provided CLI, no manual path is normally needed.
+      Restart/reload and check `/lark-notify status` for the Host CLI and `dsh-feishu status --json`
+      for the standalone CLI resolver (env/package).
 4. Install/update dsh-lark-bridge via the DSH plugin page preferred, or
    `dsh plugin --profile <profile> add dsh-lark-bridge@<version>` after confirming the profile. If a
    remove/reinstall is needed for a version change, follow plugin-manager instructions. Verify no
@@ -147,8 +157,8 @@ skills, sessions, credentials or unrelated data without my explicit consent.
    partial/rollback leftovers honestly. Keep allowPromptInjection/answerApprovals off unless I ask;
    set allowedSenderIds to only my confirmed open_id; in mentions mode every message (list/use/#code/
    1/允许/拒绝) must mention the bot; note answerTimeoutMs defaults to 10 minutes.
-6. Verify and report: plugin enabled with expected version; CLI configured if present; `/lark-notify
-   status`; panel Test notification only if a webhook is configured and I confirm; minimal smoke on a
+6. Verify and report: plugin enabled with expected version; `/lark-notify status` (Host CLI/config);
+   `dsh-feishu status --json` (standalone CLI resolver); panel Test notification only if a webhook is configured and I confirm; minimal smoke on a
    scratch workspace/session if needed. Never run fault injection, approval rejection or abort tests
    on real sessions. If no webhook/binding is configured, say so explicitly instead of claiming
    notifications work. Report DSH version/profile, backup path, install method/version, lark-cli
@@ -175,9 +185,10 @@ or install a second lark-cli.
 
 ```sh
 dsh --version
-dsh plugin --profile <profile> add dsh-lark-bridge@0.6.4
+dsh plugin --profile <profile> add dsh-lark-bridge@0.6.5
 # after optional official @deepseek-ai/dsh-feishu or manual lark-cli + cliPath/LARK_CLI_PATH:
-dsh-feishu status --json          # cli.configured=true, workspaces/...
+dsh-feishu status --json          # standalone CLI resolver: cli.configured (env/package)
+# in DSH: /lark-notify status      # Host CLI status (including Config.cliPath), bindings/...
 ```
 
 `dsh-feishu` above is the bridge's management CLI, not the official Feishu plugin binary.
