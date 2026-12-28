@@ -56,3 +56,42 @@ jobs:
             if (!m.Config || typeof m.Config !== 'function') throw new Error('missing Config schema');
             console.log('consumer smoke ok:', m.name);
           "
+  compat-smoke:
+    needs: gate
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Install pnpm for DSH plugin management
+        shell: bash
+        run: npm install -g pnpm@10.32.1
+      - name: Resolve latest verified DSH
+        id: dsh
+        run: node scripts/compat-latest.mjs --github-output
+      - name: Install exact DSH version
+        shell: bash
+        env:
+          DSH_VERSION: ${{ steps.dsh.outputs.version }}
+        run: npm install --prefix "$RUNNER_TEMP/dsh" --no-audit --no-fund --ignore-scripts "@deepseek-ai/dsh@${DSH_VERSION}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dsh-lark-bridge-tarball
+          path: artifact
+      - name: Run isolated real-DSH smoke
+        shell: bash
+        env:
+          DSH_VERSION: ${{ steps.dsh.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/compat-smoke.mjs \
+            --dsh-bin "$RUNNER_TEMP/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js" \
+            --plugin-tarball artifact/dsh-lark-bridge-*.tgz \
+            --dsh-version "$DSH_VERSION" \
+            --channel stable

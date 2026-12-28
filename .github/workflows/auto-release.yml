@@ -1,0 +1,33 @@
+name: auto-release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Decide whether this is a merged release PR
+        id: plan
+        run: node scripts/release-tag.mjs --github-output
+      - name: Tag the merged release commit
+        if: steps.plan.outputs.should_tag == 'true'
+        run: |
+          set -euo pipefail
+          git tag "${{ steps.plan.outputs.tag }}"
+          git push origin "${{ steps.plan.outputs.tag }}"

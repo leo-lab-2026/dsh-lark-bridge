@@ -1,0 +1,38 @@
+name: dsh-watch
+
+on:
+  schedule:
+    # Cloud-side watcher: independent of whether the user's DSH is open.
+    # GitHub may delay scheduled jobs; the 6-hour cadence leaves room for the
+    # 24-48 hour follow-up target.
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+
+concurrency:
+  group: dsh-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Find new DSH releases
+        id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/dsh-watch.mjs --github-output
+      - name: Open compatibility issues and dispatch checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATES: ${{ steps.watch.outputs.candidates }}
+        run: node scripts/dsh-watch-apply.mjs
