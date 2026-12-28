@@ -7,12 +7,16 @@ While the major version is `0`, breaking changes may land in minor releases.
 
 ## [Unreleased]
 
+## [0.7.0-rc.1] - 2026-12-28
+
 ### Added
 - DSH compatibility automation: `compatibility.json` verified matrix, cloud-side `dsh-watch` workflow (GitHub Releases + npm dist-tags, every 6 hours), isolated real-DSH L1 smoke (`scripts/compat-smoke.mjs`), automatic compatibility issue/report/PR flow, auto-tagging for merged release PRs, and post-publish npm/GitHub Release verification. See `docs/COMPATIBILITY.md`.
 - `ci.yml` now runs the real-DSH L1 smoke on Linux and Windows against the latest verified DSH version.
+- DSH `0.4.0-rc.1` L1 verification for the `0.7.x` compatibility line; `engines.dsh` widened to `^0.3.0-rc.3 || ^0.4.0-rc.1` so the 0.3.x line remains installable during the support window.
 
 ### Changed
 - Compatibility policy: permissive `engines.dsh` plus an exact verified matrix; DSH 0.3.x maps to plugin 0.6.x, DSH 0.4.x to plugin 0.7.x, and DSH 1.0+ to plugin 1.0+. Alpha releases are research-only; follow-up target is 24–48 hours.
+- No runtime code changes: the relevant DSH 0.4 upgrade guides (Cordis event options, service-key separator, workspace identity, client commands) do not require changes to the bridge's existing host/client surfaces.
 
 ## [0.6.5] - 2026-12-19
 

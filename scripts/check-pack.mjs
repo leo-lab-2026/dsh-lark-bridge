@@ -79,7 +79,7 @@ if (pkg !== undefined) {
   if (typeof pkg.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(pkg.version)) problems.push('invalid package version')
   if (pkg.private === true) problems.push('package must not be private')
   if (pkg.type !== 'module') problems.push('package must be ESM')
-  if (pkg.engines?.dsh !== '^0.3.0-rc.3') problems.push(`unexpected engines.dsh: ${JSON.stringify(pkg.engines?.dsh)}`)
+  if (pkg.engines?.dsh !== '^0.3.0-rc.3 || ^0.4.0-rc.1') problems.push(`unexpected engines.dsh: ${JSON.stringify(pkg.engines?.dsh)}`)
   if (pkg.engines?.node !== '^24.22.3 || >=26.13.1') problems.push(`unexpected engines.node: ${JSON.stringify(pkg.engines?.node)}`)
   if (typeof pkg.dependencies?.['@deepseek-ai/schemastery'] !== 'string') problems.push('missing @deepseek-ai/schemastery dependency')
   if (pkg.peerDependencies !== undefined && Object.keys(pkg.peerDependencies).length > 0) problems.push('peerDependencies must not be required by the target manifest')

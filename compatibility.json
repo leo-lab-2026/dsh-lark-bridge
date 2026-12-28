@@ -60,6 +60,13 @@
       "level": "L1",
       "verifiedAt": "2026-12-25",
       "evidence": "local Windows compat-smoke 2026-12-25 (plugin 0.6.5)"
+    },
+    {
+      "dsh": "0.4.0-rc.1",
+      "plugin": "0.7.0-rc.1",
+      "level": "L1",
+      "verifiedAt": "2026-12-28",
+      "evidence": "local Windows compat-smoke 2026-12-28 (plugin 0.7.0-rc.1)"
     }
   ],
   "research": [],

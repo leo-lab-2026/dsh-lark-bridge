@@ -1,7 +1,7 @@
 # dsh-lark-bridge 用户手册
 
-适用版本：**0.6.5**（0.6.x 文档修订版；功能说明覆盖 0.6.3–0.6.5）
-适用环境：DeepSeek Harness（DSH）`0.3.0-rc.3` / `0.3.0-rc.4`，Node.js `^24.22.3 || >=26.13.1`
+适用版本：**0.7.0-rc.1**（0.7.x 预览；功能与 0.6.5 相同）及 **0.6.5**（DSH 0.3.x 稳定版）
+适用环境：DeepSeek Harness（DSH）`0.3.0-rc.3` / `rc.4` / `rc.5`（0.6.x）或 `0.4.0-rc.1`（0.7.x 预览），Node.js `^24.22.3 || >=26.13.1`
 
 本手册面向**已经安装好插件之后的日常使用**，重点说明：怎样把 DSH 里的**每一个工作区**各自接到一个飞书群，以及接入后在每个工作区怎么用。
 
@@ -569,6 +569,8 @@ dsh-feishu doc-smoke "前端项目" --dry-run   # 只预览，不创建
 dsh plugin --profile <profile名> add dsh-lark-bridge@<目标版本>
 # 例如：
 dsh plugin --profile desktop add dsh-lark-bridge@0.6.5
+# DSH 0.4.0-rc.1 预览：
+dsh plugin --profile desktop add dsh-lark-bridge@0.7.0-rc.1
 ```
 
 该命令会直接把 profile 中的依赖更新到指定版本（已实测 0.6.3 → 0.6.4：无需先卸载，依赖变为精确版本，bundle 选择保留）。升级后核对插件页版本、`/lark-notify status` 或 `dsh-feishu status --json`。
@@ -581,7 +583,7 @@ dsh plugin --profile desktop add dsh-lark-bridge@0.6.5
 
 - 官方飞书插件要与当前 DSH 版本匹配（例如 DSH `0.3.0-rc.4` → `@deepseek-ai/dsh-feishu@0.3.0-rc.4`）。官方包的 npm `latest` 标签可能落后，优先用插件页更新或显式版本/`next`。
 - 更新官方插件时只替换它自己的固定版 `@larksuite/cli`，不需要、也不会因为桥接再装第二份 lark-cli。
-- `dsh-lark-bridge` 0.6.x 支持 DSH `0.3.0-rc.3` / `rc.4`；升级 DSH 到新版本前，先确认桥接和官方插件有兼容版本。
+- `dsh-lark-bridge` 0.6.x 支持 DSH `0.3.0-rc.3` / `rc.4` / `rc.5`；0.7.0-rc.1 预览支持 DSH `0.4.0-rc.1`，并继续兼容 0.3.x。升级 DSH 到新版本前，先确认桥接和官方插件有兼容版本。
 - 升级/重启后如果面板提示缺少 lark-cli，先确认官方插件状态或 `LARK_CLI_PATH` / `Config.cliPath`，再重新加载插件。
 
 > 0.6.4、0.6.5 是纯文档版本（无运行时代码变更）；是否升级不影响运行功能。

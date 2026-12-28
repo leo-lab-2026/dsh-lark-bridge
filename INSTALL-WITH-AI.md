@@ -12,7 +12,7 @@ package/CLI downloads, log in / connect Feishu on the DSH plugin page, add a cus
 Feishu group, and type webhook URL/secret **directly into the plugin settings panel**. Never paste
 webhook URLs, secrets, API keys, or `.credentials.yaml` contents into an AI chat.
 
-Current target release: `dsh-lark-bridge@0.6.5` (check GitHub Releases / npm for the latest).
+Current stable target: `dsh-lark-bridge@0.6.5` for DSH 0.3.x. DSH `0.4.0-rc.1` preview: `dsh-lark-bridge@0.7.0-rc.1` (npm `next`). Check GitHub Releases / npm for the latest.
 Repository: https://github.com/leo-lab-2026/dsh-lark-bridge
 
 ---
@@ -24,13 +24,14 @@ Repository: https://github.com/leo-lab-2026/dsh-lark-bridge
 https://github.com/leo-lab-2026/dsh-lark-bridge 的 README.md 和 INSTALL-WITH-AI.md，然后按下面步骤操作。
 遇到不确定、需要账号/权限或破坏性操作时先停下来问我；不要猜。
 
-目标：在 DSH 的 profile <由你与我确认> 中安装 dsh-lark-bridge 最新稳定版（本提示词写作时为 0.6.5；
-先核对 GitHub Release/npm 最新稳定版），按需让 lark-cli 可用，并做只读/安全冒烟。不要修改或删除我已有的
+目标：在 DSH 的 profile <由你与我确认> 中安装 dsh-lark-bridge 对应版本（DSH 0.3.x 用 0.6.5 稳定版；
+DSH 0.4.0-rc.1 用 0.7.0-rc.1 预览版；先核对 GitHub Release/npm），按需让 lark-cli 可用，并做只读/安全冒烟。不要修改或删除我已有的
 技能、会话、凭据或无关数据，除非我明确同意。
 
 一、先确认环境（只读）
-1. 运行 `dsh --version`，确认 DSH 为 0.3.0-rc.3 或 0.3.0-rc.4（dsh-lark-bridge 0.6.x 的
-   engines.dsh 为 ^0.3.0-rc.3）。如果超出该范围，停止并告诉我需要对应版本的插件，不要强行安装/绕过检查。
+1. 运行 `dsh --version`，确认 DSH 为 0.3.0-rc.3/rc.4/rc.5（0.6.x）或 0.4.0-rc.1（0.7.x 预览）。
+   0.6.x 的 engines.dsh 为 ^0.3.0-rc.3；0.7.0-rc.1 为 ^0.3.0-rc.3 || ^0.4.0-rc.1。
+   如果超出该范围，停止并告诉我需要对应版本的插件，不要强行安装/绕过检查。
 2. 确认目标 profile 名和 DSH_HOME。若我没有指定 profile，请列出可用 profile 并问我用哪一个；
    如果我要动的是正在使用的真实 profile，先说明影响并征求我明确同意。
 3. 在修改前备份目标 profile：至少复制 $DSH_HOME/profiles/<profile> 以及 $DSH_HOME/lark-bridge
@@ -116,13 +117,14 @@ machine. First read README.md and INSTALL-WITH-AI.md at
 https://github.com/leo-lab-2026/dsh-lark-bridge, then follow these steps. Stop and ask me whenever
 you are unsure, need account/permission, or are about to perform a destructive action. Do not guess.
 
-Goal: install the latest stable dsh-lark-bridge (0.6.5 when this prompt was written; verify the latest
-GitHub Release/npm version) into a DSH profile <confirm with me>, make lark-cli available where
+Goal: install the dsh-lark-bridge version matching the DSH line (0.6.5 stable for DSH 0.3.x; 0.7.0-rc.1
+preview for DSH 0.4.0-rc.1; verify GitHub Release/npm) into a DSH profile <confirm with me>, make lark-cli available where
 needed, configure safely, and run read-only/smoke verification. Do not modify or delete my existing
 skills, sessions, credentials or unrelated data without my explicit consent.
 
-1. Inspect read-only: run `dsh --version` (supported: DSH 0.3.0-rc.3 or 0.3.0-rc.4; the plugin's
-   engines.dsh is ^0.3.0-rc.3). Stop if outside that range. Confirm the target profile name and
+1. Inspect read-only: run `dsh --version` (supported: DSH 0.3.0-rc.3/rc.4/rc.5 for 0.6.x, or
+   DSH 0.4.0-rc.1 for the 0.7.0-rc.1 preview; engines.dsh is ^0.3.0-rc.3 or
+   ^0.3.0-rc.3 || ^0.4.0-rc.1). Stop if outside that range. Confirm the target profile name and
    DSH_HOME; if unspecified, list profiles and ask me. Before changing a real/in-use profile, explain
    the impact and ask. Back up at least $DSH_HOME/profiles/<profile> and $DSH_HOME/lark-bridge (or the
    whole $DSH_HOME with my consent); report the backup path/size and never print credentials.
@@ -186,6 +188,8 @@ or install a second lark-cli.
 ```sh
 dsh --version
 dsh plugin --profile <profile> add dsh-lark-bridge@0.6.5
+# DSH 0.4.0-rc.1 preview:
+dsh plugin --profile <profile> add dsh-lark-bridge@0.7.0-rc.1
 # after optional official @deepseek-ai/dsh-feishu or manual lark-cli + cliPath/LARK_CLI_PATH:
 dsh-feishu status --json          # standalone CLI resolver: cli.configured (env/package)
 # in DSH: /lark-notify status      # Host CLI status (including Config.cliPath), bindings/...
