@@ -5,6 +5,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/lang/zh-CN/).
 While the major version is `0`, breaking changes may land in minor releases.
 
+## [Unreleased]
+
+### Added
+- DSH compatibility automation: `compatibility.json` verified matrix, cloud-side `dsh-watch` workflow (GitHub Releases + npm dist-tags, every 6 hours), isolated real-DSH L1 smoke (`scripts/compat-smoke.mjs`), automatic compatibility issue/report/PR flow, auto-tagging for merged release PRs, and post-publish npm/GitHub Release verification. See `docs/COMPATIBILITY.md`.
+- `ci.yml` now runs the real-DSH L1 smoke on Linux and Windows against the latest verified DSH version.
+
+### Changed
+- Compatibility policy: permissive `engines.dsh` plus an exact verified matrix; DSH 0.3.x maps to plugin 0.6.x, DSH 0.4.x to plugin 0.7.x, and DSH 1.0+ to plugin 1.0+. Alpha releases are research-only; follow-up target is 24–48 hours.
+
 ## [0.6.5] - 2026-12-19
 
 ### Added (documentation only)

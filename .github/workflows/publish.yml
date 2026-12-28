@@ -128,3 +128,20 @@ jobs:
             gh release create "v$version" --repo "$GITHUB_REPOSITORY" --title "dsh-lark-bridge $version" \
               --notes-file release/release-notes.md "${release_flags[@]}" "$tgz" "$tgz.sha256"
           fi
+      - name: Verify published version and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./release/release-meta.json').version")"
+          for attempt in 1 2 3 4 5; do
+            if npm view "dsh-lark-bridge@${version}" version --registry=https://registry.npmjs.org/ | grep -Fx "$version"; then
+              break
+            fi
+            if [ "$attempt" = "5" ]; then
+              echo "npm version ${version} was not visible after publish" >&2
+              exit 1
+            fi
+            sleep 5
+          done
+          gh release view "v${version}" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets,url >/dev/null

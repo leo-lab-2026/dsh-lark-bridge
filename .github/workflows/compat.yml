@@ -1,0 +1,156 @@
+name: compat
+
+on:
+  workflow_dispatch:
+    inputs:
+      dsh_version:
+        description: Exact DSH version to test (for example 0.3.0-rc.5)
+        required: true
+        type: string
+      channel:
+        description: DSH release channel
+        required: false
+        default: next
+        type: choice
+        options:
+          - stable
+          - next
+          - alpha
+      issue_number:
+        description: Optional tracking issue number
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: dsh-compat-${{ inputs.dsh_version }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Ensure compatibility labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create dsh-compat --color 1D76DB --description "DSH upstream compatibility tracking" || true
+          gh label create compat:passed --color 0E8A16 --description "Compatibility smoke passed" || true
+          gh label create compat:failed --color B60205 --description "Compatibility smoke failed" || true
+          gh label create needs-adaptation --color B60205 --description "Needs code or manifest adaptation" || true
+      - name: Install pnpm for DSH plugin management
+        run: npm install -g pnpm@10.32.1
+      - name: Install exact DSH version
+        env:
+          DSH_VERSION: ${{ inputs.dsh_version }}
+        run: npm install --prefix "$RUNNER_TEMP/dsh" --no-audit --no-fund --ignore-scripts "@deepseek-ai/dsh@${DSH_VERSION}"
+      - name: Pack plugin once
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          npm pack --pack-destination dist
+          node scripts/check-pack.mjs dist/dsh-lark-bridge-*.tgz
+      - name: Run isolated real-DSH smoke
+        id: smoke
+        continue-on-error: true
+        env:
+          DSH_VERSION: ${{ inputs.dsh_version }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          node scripts/compat-smoke.mjs \
+            --dsh-bin "$RUNNER_TEMP/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js" \
+            --plugin-tarball dist/dsh-lark-bridge-*.tgz \
+            --dsh-version "$DSH_VERSION" \
+            --channel "$CHANNEL" \
+            --report compat-report.json \
+            --markdown compat-report.md
+      - name: Upload compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-report-${{ inputs.dsh_version }}
+          path: |
+            compat-report.json
+            compat-report.md
+          if-no-files-found: ignore
+      - name: Comment report on tracking issue
+        if: always() && inputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          if [ -f compat-report.md ]; then
+            gh issue comment "$ISSUE" --body-file compat-report.md
+          else
+            gh issue comment "$ISSUE" --body "Compatibility run finished without a report; see the workflow logs."
+          fi
+      - name: Label failed compatibility run
+        if: steps.smoke.outcome == 'failure' && inputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ "$CHANNEL" = "alpha" ]; then
+            gh issue edit "$ISSUE" --add-label compat:failed
+          else
+            gh issue edit "$ISSUE" --add-label compat:failed --add-label needs-adaptation
+          fi
+      - name: Record verified matrix and open PR
+        if: steps.smoke.outcome == 'success' && inputs.channel != 'alpha'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DSH_VERSION: ${{ inputs.dsh_version }}
+          CHANNEL: ${{ inputs.channel }}
+          ISSUE: ${{ inputs.issue_number }}
+        run: |
+          set -euo pipefail
+          node scripts/compat-record.mjs \
+            --report compat-report.json \
+            --channel "$CHANNEL" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if git diff --quiet -- compatibility.json; then
+            echo "compatibility.json already contains this verification"
+            exit 0
+          fi
+          branch="compat/dsh-${DSH_VERSION//[^0-9A-Za-z._-]/-}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add compatibility.json
+          git commit -m "chore(compat): verify DSH ${DSH_VERSION}"
+          git push --force origin "HEAD:refs/heads/$branch"
+          pr_number="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$pr_number" ]; then
+            body="Automated compatibility record for DSH ${DSH_VERSION} (${CHANNEL})."
+            body="${body}"$'\n\n'"- Report: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            body="${body}"$'\n'"- Tracking issue: ${ISSUE:-n/a}"
+            body="${body}"$'\n\n'"This PR only updates compatibility.json; it does not publish a plugin release."
+            created="$(gh pr create --base main --head "$branch" --title "chore(compat): verify DSH ${DSH_VERSION}" --body "$body")"
+            pr_number="${created##*/}"
+          fi
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --add-label compat:passed
+          fi
+          # This PR only records a passing L1 result in compatibility.json.
+          # Merge it directly; if branch protection later requires checks, the
+          # command fails safely and leaves the PR open for review.
+          gh pr merge "$pr_number" --squash --delete-branch || echo "PR #${pr_number} left open for review"
+      - name: Label passed alpha research
+        if: steps.smoke.outcome == 'success' && inputs.channel == 'alpha' && inputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+        run: gh issue edit "$ISSUE" --add-label compat:passed

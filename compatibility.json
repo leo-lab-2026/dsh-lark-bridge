@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "engines": "permissive",
+    "verifiedMatrix": true,
+    "supportWindow": {
+      "stableLines": 2,
+      "previousLineDays": 30
+    },
+    "alpha": "research-only",
+    "followUpHours": 48,
+    "checkIntervalHours": 6,
+    "versionRule": "插件 minor 跟随 DSH minor 线：0.6.x ↔ DSH 0.3.x，0.7.x ↔ DSH 0.4.x，依此类推；DSH 1.0 起插件进入 1.0.x。具体映射以 versionLines 为准。",
+    "versionLines": [
+      {
+        "dsh": "0.3.x",
+        "plugin": "0.6.x"
+      },
+      {
+        "dsh": "0.4.x",
+        "plugin": "0.7.x"
+      },
+      {
+        "dsh": "0.5.x",
+        "plugin": "0.8.x"
+      },
+      {
+        "dsh": "0.6.x",
+        "plugin": "0.9.x"
+      },
+      {
+        "dsh": "0.7.x",
+        "plugin": "0.10.x"
+      },
+      {
+        "dsh": "1.0.x",
+        "plugin": "1.0.x"
+      }
+    ]
+  },
+  "trackFrom": "0.3.0-rc.3",
+  "verified": [
+    {
+      "dsh": "0.3.0-rc.3",
+      "plugin": "0.6.2",
+      "level": "L2",
+      "verifiedAt": "2026-12-18",
+      "evidence": "docs/design/evidence/wsl2-rc4-compatibility.md"
+    },
+    {
+      "dsh": "0.3.0-rc.4",
+      "plugin": "0.6.2",
+      "level": "L2",
+      "verifiedAt": "2026-12-18",
+      "evidence": "docs/design/evidence/wsl2-rc4-compatibility.md"
+    },
+    {
+      "dsh": "0.3.0-rc.5",
+      "plugin": "0.6.5",
+      "level": "L1",
+      "verifiedAt": "2026-12-25",
+      "evidence": "local Windows compat-smoke 2026-12-25 (plugin 0.6.5)"
+    }
+  ],
+  "research": [],
+  "knownIncompatible": [],
+  "ignored": []
+}

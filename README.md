@@ -2,7 +2,7 @@
 
 Feishu/Lark bridge for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH): receive real-time notifications in Feishu groups, continue DSH sessions from a group, answer questions/approvals, and archive documents into Feishu Drive.
 
-This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3 / rc.4** and **Node.js 24.22.3+**.
+This is the 0.6 rewrite, targeting **DSH 0.3.x** (verified `0.3.0-rc.3`/`rc.4` at L2, `rc.5` at L1) and **Node.js 24.22.3+**.
 
 **After installation:** see the **[中文用户手册 / Chinese user manual](USER-MANUAL.md)** for step-by-step per-workspace setup (`sync` → `route` → Feishu bot/webhook → permissions → verification), daily use, multi-workspace rules and troubleshooting.
 
@@ -19,7 +19,7 @@ This is the 0.6 rewrite, targeting **DSH 0.3.0-rc.3 / rc.4** and **Node.js 24.22
 
 ## Requirements
 
-- DeepSeek Harness `0.3.0-rc.3` or `0.3.0-rc.4` (`engines.dsh: ^0.3.0-rc.3`).
+- DeepSeek Harness `0.3.x` (`engines.dsh: ^0.3.0-rc.3`). Exact verified versions and evidence: [compatibility matrix](https://github.com/leo-lab-2026/dsh-lark-bridge/blob/main/docs/COMPATIBILITY.md).
 - Node.js `^24.22.3 || >=26.13.1`.
 - **`lark-cli` is not bundled or installed by this plugin.** For event intake, group/folder routing (`route`), native Feishu documents and other CLI-backed features, first make `lark-cli` available via either the official Feishu plugin (`@deepseek-ai/dsh-feishu`) matching your DSH version or a manual `lark-cli` + `Config.cliPath`/`LARK_CLI_PATH`. See [lark-cli prerequisite](#lark-cli-prerequisite-official-plugin-or-manual). Webhook notifications can work without lark-cli once bindings/credentials exist.
 
