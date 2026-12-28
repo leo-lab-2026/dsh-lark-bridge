@@ -58,11 +58,15 @@ export function channelFromVersion(version) {
 
 export function classifyChannel(version, options = {}) {
   const npmTags = Array.isArray(options.npmTags) ? options.npmTags : []
+  // A prerelease is never "stable" just because npm's latest tag points at it:
+  // DSH has shipped rc builds on latest before (0.3.0-rc.4, 0.4.0-rc.1).
+  const versionChannel = channelFromVersion(version)
+  if (versionChannel !== 'stable') return versionChannel
   if (npmTags.includes('latest')) return 'stable'
   if (npmTags.includes('next')) return 'next'
   if (npmTags.includes('alpha')) return 'alpha'
-  if (options.prerelease === true) return channelFromVersion(version)
-  return channelFromVersion(version)
+  if (options.prerelease === true) return 'next'
+  return 'stable'
 }
 
 function entryVersion(entry) {
