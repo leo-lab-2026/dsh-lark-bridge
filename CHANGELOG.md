@@ -7,6 +7,9 @@ While the major version is `0`, breaking changes may land in minor releases.
 
 ## [Unreleased]
 
+### Fixed
+- `auto-release` now explicitly dispatches `publish.yml` with the created tag; tags pushed with `GITHUB_TOKEN` do not fire `push` workflows. `publish` accepts `workflow_dispatch` with an existing tag input for this path.
+
 ## [0.7.0-rc.1] - 2026-12-28
 
 ### Added

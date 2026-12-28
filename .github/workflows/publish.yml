@@ -2,6 +2,12 @@ name: publish
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to publish (for example v0.7.0-rc.1)
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -14,6 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -21,13 +28,18 @@ jobs:
       - name: Verify tag, package version, main ancestry, and merged PR to main
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
-          test "$GITHUB_REF_TYPE" = "tag"
-          test "$GITHUB_REF_NAME" = "v$version"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            test "$GITHUB_REF_TYPE" = "tag"
+            test "$GITHUB_REF_NAME" = "v$version"
+          else
+            test "$TARGET_TAG" = "v$version"
+          fi
           head_sha="$(git rev-parse HEAD)"
-          test "$head_sha" = "$(git rev-parse "${GITHUB_REF_NAME}^{commit}")"
+          test "$head_sha" = "$(git rev-parse "${TARGET_TAG}^{commit}")"
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$head_sha" origin/main
           # gh does not allow --slurp together with --jq; collect every page and

@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: auto-release
@@ -31,3 +32,12 @@ jobs:
           set -euo pipefail
           git tag "${{ steps.plan.outputs.tag }}"
           git push origin "${{ steps.plan.outputs.tag }}"
+      - name: Trigger publish workflow
+        if: steps.plan.outputs.should_tag == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Tags pushed with GITHUB_TOKEN do not trigger a new push workflow.
+          # Explicitly dispatch publish with the tag name after creating it.
+          gh workflow run publish.yml --ref main -f tag="${{ steps.plan.outputs.tag }}"
