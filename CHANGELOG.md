@@ -9,6 +9,7 @@ While the major version is `0`, breaking changes may land in minor releases.
 
 ### Fixed
 - `auto-release` now explicitly dispatches `publish.yml` with the created tag; tags pushed with `GITHUB_TOKEN` do not fire `push` workflows. `publish` accepts `workflow_dispatch` with an existing tag input for this path.
+- post-publish verification now polls the exact npm version for up to 20 minutes instead of failing after 25 seconds; npm accepts uploads before the version becomes readable.
 
 ## [0.7.0-rc.1] - 2026-12-28
 

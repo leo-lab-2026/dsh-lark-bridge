@@ -87,7 +87,7 @@ jobs:
   publish:
     needs: gate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: write
       id-token: write
@@ -146,14 +146,19 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node -p "require('./release/release-meta.json').version")"
-          for attempt in 1 2 3 4 5; do
-            if npm view "dsh-lark-bridge@${version}" version --registry=https://registry.npmjs.org/ | grep -Fx "$version"; then
+          # npm accepts a publish before the version is readable (normally
+          # seconds, sometimes 10-20+ minutes). Poll the exact version, do not
+          # re-upload on a transient 404.
+          for attempt in $(seq 1 80); do
+            http_code="$(curl -sS -o /tmp/npm-version.json -w '%{http_code}' -H 'Cache-Control: no-cache' \
+              "https://registry.npmjs.org/dsh-lark-bridge/${version}" || true)"
+            if [ "$http_code" = "200" ] && node -e "const v=JSON.parse(require('fs').readFileSync('/tmp/npm-version.json','utf8')); if (v.version !== process.argv[1]) process.exit(1)" "$version"; then
               break
             fi
-            if [ "$attempt" = "5" ]; then
-              echo "npm version ${version} was not visible after publish" >&2
+            if [ "$attempt" = "80" ]; then
+              echo "npm version ${version} was not visible after a bounded 20-minute wait" >&2
               exit 1
             fi
-            sleep 5
+            sleep 15
           done
           gh release view "v${version}" --repo "$GITHUB_REPOSITORY" --json isPrerelease,assets,url >/dev/null
