@@ -20,6 +20,7 @@
 ## 2. 什么时候探查
 
 - **云端定时监听**：`dsh-watch` 每 6 小时运行一次，同时看 GitHub Releases（`dsh-v*`）和 npm `@deepseek-ai/dsh` 的 `latest` / `next` / `alpha` dist-tag。
+- **预发布不等同 stable**：`rc`/`beta` 即使被 npm `latest` 指向也按 `next` 处理，`alpha` 按 `alpha` 处理；只有无预发布后缀的版本才会成为 stable。
 - **不依赖本机 DSH 打开**：用户的工作电脑可以随时开关；监听在 GitHub 上完成。
 - **新版本去重**：已在 `compatibility.json` 的 `verified` / `research` / `knownIncompatible` / `ignored` 中的版本不会重复建 issue。
 - **自动触发检查**：每个新版本建一个兼容性 issue，并自动派发 `compat` workflow。

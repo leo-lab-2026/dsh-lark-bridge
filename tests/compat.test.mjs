@@ -29,12 +29,15 @@ test('semver ordering handles rc, alpha and final releases', () => {
   assert.equal(compareSemver('0.3.0-rc.10', '0.3.0-rc.9'), 1)
 })
 
-test('channel classification prefers npm dist-tags and understands prereleases', () => {
+test('channel classification keeps prereleases out of stable even when npm latest points at them', () => {
   assert.equal(classifyChannel('0.3.0-rc.5', { npmTags: ['next'] }), 'next')
-  assert.equal(classifyChannel('0.3.0-rc.4', { npmTags: ['latest'] }), 'stable')
+  assert.equal(classifyChannel('0.3.0-rc.4', { npmTags: ['latest'] }), 'next')
+  assert.equal(classifyChannel('0.4.0-rc.1', { npmTags: ['latest', 'next'] }), 'next')
   assert.equal(classifyChannel('0.4.0-alpha.1', { npmTags: ['alpha'] }), 'alpha')
   assert.equal(classifyChannel('0.3.0-rc.5', { prerelease: true }), 'next')
   assert.equal(classifyChannel('0.3.0'), 'stable')
+  assert.equal(classifyChannel('0.4.0', { npmTags: ['latest'] }), 'stable')
+  assert.equal(classifyChannel('0.4.0', { npmTags: ['next'] }), 'next')
 })
 
 test('collectCandidates dedupes sources, filters verified/old versions, and marks alpha research-only', () => {
