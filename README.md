@@ -2,7 +2,7 @@
 
 Feishu/Lark bridge for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH): receive real-time notifications in Feishu groups, continue DSH sessions from a group, answer questions/approvals, and archive documents into Feishu Drive.
 
-This is the 0.6 rewrite, targeting **DSH 0.3.x** (verified `0.3.0-rc.3`/`rc.4` at L2, `rc.5` at L1) and **Node.js 24.22.3+**.
+This is the 0.6/0.7 compatibility line: **plugin 0.6.x targets DSH 0.3.x**, and **plugin 0.7.x targets DSH 0.4.x**. Verified: DSH `0.3.0-rc.3`/`rc.4` at L2, `0.3.0-rc.5` at L1, and `0.4.0-rc.1` at L1. Node.js 24.22.3+.
 
 **After installation:** see the **[中文用户手册 / Chinese user manual](USER-MANUAL.md)** for step-by-step per-workspace setup (`sync` → `route` → Feishu bot/webhook → permissions → verification), daily use, multi-workspace rules and troubleshooting.
 
@@ -19,7 +19,7 @@ This is the 0.6 rewrite, targeting **DSH 0.3.x** (verified `0.3.0-rc.3`/`rc.4` a
 
 ## Requirements
 
-- DeepSeek Harness `0.3.x` (`engines.dsh: ^0.3.0-rc.3`). Exact verified versions and evidence: [compatibility matrix](https://github.com/leo-lab-2026/dsh-lark-bridge/blob/main/docs/COMPATIBILITY.md).
+- DeepSeek Harness `0.3.x` or `0.4.0-rc.x` (`engines.dsh: ^0.3.0-rc.3 || ^0.4.0-rc.1`). Use plugin `0.6.x` for DSH `0.3.x`, or the `0.7.x` preview for DSH `0.4.x`. Exact verified versions and evidence: [compatibility matrix](https://github.com/leo-lab-2026/dsh-lark-bridge/blob/main/docs/COMPATIBILITY.md).
 - Node.js `^24.22.3 || >=26.13.1`.
 - **`lark-cli` is not bundled or installed by this plugin.** For event intake, group/folder routing (`route`), native Feishu documents and other CLI-backed features, first make `lark-cli` available via either the official Feishu plugin (`@deepseek-ai/dsh-feishu`) matching your DSH version or a manual `lark-cli` + `Config.cliPath`/`LARK_CLI_PATH`. See [lark-cli prerequisite](#lark-cli-prerequisite-official-plugin-or-manual). Webhook notifications can work without lark-cli once bindings/credentials exist.
 
@@ -29,16 +29,21 @@ Recommended order:
 
 1. Confirm the target DSH profile and back up its profile/DSH data before changing a real or in-use profile.
 2. Make `lark-cli` available (optional for webhook-only use): install the official `@deepseek-ai/dsh-feishu` matching your DSH version, or install `lark-cli` manually and configure `cliPath`/`LARK_CLI_PATH`.
-3. Install **`dsh-lark-bridge@0.6.5`**.
+3. Install the version for your DSH line:
+   - DSH `0.3.x`: **`dsh-lark-bridge@0.6.5`** (npm `latest`).
+   - DSH `0.4.0-rc.1`: **`dsh-lark-bridge@0.7.0-rc.1`** (npm `next` preview).
 4. Restart/reload if needed and verify with `dsh-feishu status --json` and `/lark-notify status`.
 5. Configure webhook URL/secret in the plugin panel (write-only), set `allowedSenderIds`, add bindings, and send a test notification.
 
-From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.5`**.
+From the plugin manager UI: **Plugins → Add plugin → `dsh-lark-bridge@0.6.5`** for DSH 0.3.x, or `dsh-lark-bridge@0.7.0-rc.1` for DSH 0.4.0-rc.1.
 
 ```sh
 dsh plugin --profile <name> add dsh-lark-bridge@0.6.5
+# DSH 0.4.0-rc.1 preview:
+dsh plugin --profile <name> add dsh-lark-bridge@0.7.0-rc.1
 # offline tarball (after verifying its sha256):
 dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.6.5.tgz
+dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-0.7.0-rc.1.tgz
 ```
 
 The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the safe default `inboundMode: mentions`. Its client entry is exported as `./client` and registers `plugins.bundle.config` for key `dsh-lark-bridge`.
@@ -49,7 +54,7 @@ The bundle inserts the Host row `id: lark-bridge` (`dsh-lark-bridge`) with the s
 
 Choose one:
 
-1. **Recommended — official Feishu plugin.** Install `@deepseek-ai/dsh-feishu` matching your DSH version through the DSH plugin page (for DSH `0.3.0-rc.4`, use `@deepseek-ai/dsh-feishu@0.3.0-rc.4`; for `0.3.0-rc.3`, use `0.3.0-rc.3`). The official package installs a pinned `@larksuite/cli`, downloads/validates the `lark-cli` executable, supplies the account-connection UI and the `feishu` skill. Approve its install script/binary download when prompted (plugin page **allow scripts and retry**, or the plugin-manager equivalent) and connect your Feishu account in its plugin page. Then install `dsh-lark-bridge` and restart/reload the Host or plugin so the bridge can detect the CLI. The official package's npm `latest` tag may lag behind; prefer the plugin-page update or an explicit version/`next` tag rather than `latest`.
+1. **Recommended — official Feishu plugin.** Install `@deepseek-ai/dsh-feishu` matching your DSH version through the DSH plugin page (for DSH `0.3.0-rc.4`, use `@deepseek-ai/dsh-feishu@0.3.0-rc.4`; for `0.3.0-rc.3`, use `0.3.0-rc.3`; for `0.4.0-rc.1`, use `@deepseek-ai/dsh-feishu@0.4.0-rc.1`). The official package installs a pinned `@larksuite/cli`, downloads/validates the `lark-cli` executable, supplies the account-connection UI and the `feishu` skill. Approve its install script/binary download when prompted (plugin page **allow scripts and retry**, or the plugin-manager equivalent) and connect your Feishu account in its plugin page. Then install `dsh-lark-bridge` and restart/reload the Host or plugin so the bridge can detect the CLI. The official package's npm `latest` tag may lag behind; prefer the plugin-page update or an explicit version/`next` tag rather than `latest`.
 2. **Manual — bring your own lark-cli.** Install `@larksuite/cli` (allowing its install script to download the native binary) or obtain an official `lark-cli` release, then set `Config.cliPath` or `LARK_CLI_PATH` to the **absolute path of the executable** (not a directory or bare command name). Restart/reload the plugin/Host after setting it. Note: `Config.cliPath` is used by the Host; standalone maintenance commands (`dsh-feishu status/route/sync/doc-*`) resolve `LARK_CLI_PATH` or the `@larksuite/cli` package, so also export `LARK_CLI_PATH` in the terminal running those commands when you use a manual CLI.
 
 Do not install a second `lark-cli` "for the bridge": one CLI installed by the official plugin is reused by both plugins. Verify:
@@ -140,7 +145,7 @@ Some v0.5 setups left a user-level skill at `~/.agents/skills/dsh-lark-bridge/SK
 
 - **Registry-installed bundle (normal npm install):** open **Plugins → `dsh-lark-bridge` detail → Versions / 版本**; opening the page checks once, **Check again / 重新检查** rechecks, and the list toolbar **Refresh / 刷新** checks installed registry bundles (cards show **Update available / 可更新**). Choose **Update to … / 更新到 …** / **Update**, confirm, and follow any restart or **Allow these scripts and retry** prompt. On CLI/headless profiles: `dsh plugin --profile <name> add dsh-lark-bridge@<exact-version>` updates the dependency directly (tested 0.6.3 → 0.6.4 in an isolated profile). Existing config/mapping/webhook credentials and `$DSH_HOME/lark-bridge` data are retained; back up before major jumps.
 - **Tarball / local path / link installs:** these do not show the registry Versions block. Update by removing/reinstalling or re-running `dsh plugin --profile <name> add /abs/path/dsh-lark-bridge-<version>.tgz` with the new tarball (the CLI records it as a local dependency, so later UI auto-updates won't apply).
-- **Official `@deepseek-ai/dsh-feishu`:** update it to the version matching DSH (for DSH `0.3.0-rc.4`, `@deepseek-ai/dsh-feishu@0.3.0-rc.4`; its npm `latest` tag may lag — use plugin page/explicit version/`next`). It updates its own pinned `@larksuite/cli`; do not install a second lark-cli for the bridge. Reload/restart so the bridge detects it.
+- **Official `@deepseek-ai/dsh-feishu`:** update it to the version matching DSH (for DSH `0.3.0-rc.4`, `@deepseek-ai/dsh-feishu@0.3.0-rc.4`; for `0.4.0-rc.1`, `@deepseek-ai/dsh-feishu@0.4.0-rc.1`; its npm `latest` tag may lag — use plugin page/explicit version/`next`). It updates its own pinned `@larksuite/cli`; do not install a second lark-cli for the bridge. Reload/restart so the bridge detects it.
 - **Per-workspace checklist, upgrade notes and troubleshooting:** see [USER-MANUAL.md](USER-MANUAL.md).
 - Uninstall with the plugin manager / `remove_bundle`; data under `$DSH_HOME/lark-bridge` is retained so you can inspect or archive documents. The embedded skill is removed with the plugin; no global skill or `~/.local/bin` link is written.
 - To remove data explicitly, check the `dataDir` shown by `status` and delete only that directory. For the default location: `$DSH_HOME/lark-bridge`.
